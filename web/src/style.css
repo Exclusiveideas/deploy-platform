@@ -1,0 +1,270 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #0a0d18);
+  --ink: light-dark(#0b0d12, #eef1fb);
+  --quiet: light-dark(#4a5164, #aeb7d2);
+  --line: light-dark(#8a93ab, #6d7899);
+  --soft: light-dark(#d5dcf3, #2b3558);
+  --zone: light-dark(#eef2ff, #141a30);
+  --blue: light-dark(#1240e0, #2450ee);
+  --link: light-dark(#1240e0, #9db2ff);
+  --red: light-dark(#a80f17, #ff9c9e);
+  --red-bg: light-dark(#ffe5e5, #3b1420);
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    16px/1.5 'Inter Variable',
+    system-ui,
+    sans-serif;
+}
+h1,
+h2,
+p,
+ul,
+ol,
+pre {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+h1,
+h2 {
+  font-family: 'Space Grotesk Variable', sans-serif;
+  font-weight: 600;
+  line-height: 1.15;
+}
+h1 {
+  font-size: 34px;
+}
+h2 {
+  margin-bottom: 12px;
+  font-size: 20px;
+}
+a {
+  color: var(--link);
+}
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px max(4vw, 16px);
+  background: var(--blue);
+}
+header a {
+  color: #fff;
+  font:
+    600 18px 'Space Grotesk Variable',
+    sans-serif;
+  text-decoration: none;
+}
+main {
+  display: grid;
+  gap: 24px;
+  max-width: 1180px;
+  margin: auto;
+  padding: 32px max(4vw, 16px) 64px;
+}
+.signin {
+  max-width: 400px;
+  padding-top: 16vh;
+}
+form {
+  display: grid;
+  gap: 14px;
+}
+label {
+  display: grid;
+  gap: 4px;
+  font-weight: 500;
+}
+input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+}
+button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--blue);
+  border-radius: 4px;
+  background: var(--blue);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:hover {
+  filter: brightness(1.12);
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.plain {
+  border-color: transparent;
+}
+.small,
+.danger {
+  border-color: var(--line);
+  background: none;
+  color: var(--link);
+  font-size: 14px;
+}
+.danger {
+  justify-self: start;
+  color: var(--red);
+}
+:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+header :focus-visible {
+  outline-color: #fff;
+}
+.quiet {
+  color: var(--quiet);
+  font-size: 15px;
+  font-weight: 400;
+}
+.problem {
+  padding: 10px 14px;
+  border-radius: 4px;
+  background: var(--red-bg);
+  color: var(--red);
+  overflow-wrap: anywhere;
+}
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: end;
+  gap: 16px;
+}
+.panel {
+  padding: 18px;
+  background: var(--zone);
+}
+form.panel {
+  max-width: 560px;
+}
+details[open] {
+  display: grid;
+  gap: 14px;
+}
+details label,
+details > * + * {
+  margin-top: 12px;
+}
+summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.projects li {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr auto;
+  gap: 4px 24px;
+  align-items: baseline;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+.projects a {
+  font-size: 19px;
+  font-weight: 600;
+}
+.now {
+  padding: 16px 18px;
+  background: var(--blue);
+  color: #fff;
+  font-size: 18px;
+}
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 32px;
+  align-items: start;
+}
+.versions {
+  max-height: 520px;
+  overflow-y: auto;
+}
+.versions li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 8px;
+  border-top: 1px solid var(--soft);
+}
+.versions .picked {
+  background: var(--zone);
+}
+.row {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+  padding: 10px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-weight: 400;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.state {
+  color: var(--ink);
+}
+.state.live {
+  padding: 1px 7px;
+  border-radius: 3px;
+  background: var(--blue);
+  color: #fff;
+}
+.state.failed,
+.state.crashed {
+  color: var(--red);
+}
+pre {
+  height: 440px;
+  overflow: auto;
+  padding: 14px;
+  border: 1px solid var(--line);
+  font:
+    13px/1.55 ui-monospace,
+    Menlo,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.panel pre {
+  height: 260px;
+  background: var(--bg);
+}
+.problem + pre {
+  margin-top: 12px;
+}
+.names li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.pair {
+  grid-template-columns: 1fr 1fr auto;
+}
+@media (max-width: 760px) {
+  .columns,
+  .projects li,
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

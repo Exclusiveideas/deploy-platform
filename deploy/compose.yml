@@ -1,0 +1,33 @@
+# The platform, for a server where a Caddy already answers on ports 80 and 443.
+# See "Put it on a server" in the README.
+name: platform
+services:
+  platform:
+    build: ..
+    image: deploy-platform
+    restart: unless-stopped
+    networks: [apps]
+    environment:
+      ADDR: 0.0.0.0:8080
+      DATABASE: /data/platform.db
+      NETWORK: apps
+      BUILDER: limited # builds get 1 GB of memory and one processor core
+      HTTPS: "yes"
+      DOMAIN: ${DOMAIN:?}
+      APPS_DOMAIN: ${APPS_DOMAIN:?}
+      PASSWORD: ${PASSWORD:?}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:?}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    volumes:
+      - data:/data
+      - buildx:/root/.docker/buildx
+      # This lets the platform start containers. It also means that whoever
+      # controls the platform controls the server, so guard its password.
+      - /var/run/docker.sock:/var/run/docker.sock
+    mem_limit: 256m
+volumes:
+  data:
+  buildx:
+networks:
+  apps:
+    name: apps
