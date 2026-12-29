@@ -103,7 +103,8 @@ Then let Caddy pass visitors on:
    someone visits it.
 
 To update, run `git pull` and `docker compose up -d --build` in `deploy`. Running apps
-stay up.
+stay up. My own server updates itself when a change reaches `main` and the tests pass:
+see the `deploy` job in `.github/workflows/ci.yml`.
 
 For private repositories, also put `GITHUB_TOKEN` in `.env`. Use a fine-grained
 token that can only read the contents of those repositories.

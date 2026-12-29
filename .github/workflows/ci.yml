@@ -18,3 +18,23 @@ jobs:
       - run: go vet ./...
       - run: make test
       - run: docker build .
+  # Updates my server. The key can only run the server's update script, which gets
+  # the newest code from GitHub and restarts the platform. Running apps stay up.
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency: deploy
+    steps:
+      - env:
+          KEY: ${{ secrets.DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          umask 077
+          printf '%s\n' "$KEY" > key
+          printf '%s\n' "$KNOWN_HOSTS" > known_hosts
+          ssh -i key -o UserKnownHostsFile=known_hosts -o StrictHostKeyChecking=yes \
+            -o BatchMode=yes -o ServerAliveInterval=30 "$HOST"
+      - run: curl -fsS --retry 10 --retry-all-errors --retry-delay 5 -o /dev/null https://deploy.muftau.dev/healthz
