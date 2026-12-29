@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -41,7 +42,7 @@ type Server struct {
 func (s *Server) Handler() http.Handler {
 	s.logins.every, s.tries.every = time.Minute, time.Hour
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /hooks/github", s.push)
+	mux.HandleFunc("POST /hooks/github", s.hook)
 	mux.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
 	mux.HandleFunc("POST /api/login", s.login)
 	mux.HandleFunc("POST /api/logout", s.logout)
@@ -61,6 +62,7 @@ func (s *Server) Handler() http.Handler {
 	private("GET /api/projects/{name}", s.showProject)
 	private("DELETE /api/projects/{name}", s.deleteProject)
 	private("PUT /api/projects/{name}/env", s.setEnv)
+	private("PUT /api/projects/{name}/preview-env", s.setPreviewEnv)
 	private("POST /api/projects/{name}/deploy", s.deploy)
 	private("POST /api/projects/{name}/rollback", s.rollBack)
 	private("GET /api/projects/{name}/output", s.output)
@@ -88,6 +90,8 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		problem(w, http.StatusNotFound, "Not found")
 	case errors.Is(err, deploy.ErrCantRollBack):
 		problem(w, http.StatusConflict, "This version can't be brought back")
+	case errors.Is(err, deploy.ErrBuilding):
+		problem(w, http.StatusConflict, "Wait for the build to finish first")
 	case r.Context().Err() != nil: // they left
 	default:
 		s.Log.Error("request failed", "path", r.URL.Path, "error", err)
@@ -140,22 +144,32 @@ func (s *Server) recent(ctx context.Context, p store.Project, limit int) ([]vers
 	return list, nil
 }
 
+type row struct {
+	store.Project
+	Versions []version `json:"versions"`
+}
+
+func (s *Server) rows(ctx context.Context, projects []store.Project, limit int) ([]row, error) {
+	list := []row{}
+	for _, p := range projects {
+		recent, err := s.recent(ctx, p, limit)
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, row{p, recent})
+	}
+	return list, nil
+}
+
 func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) error {
 	projects, err := s.Store.Projects(r.Context())
 	if err != nil {
 		return err
 	}
-	type row struct {
-		store.Project
-		Versions []version `json:"versions"`
-	}
-	list := []row{}
-	for _, p := range projects {
-		recent, err := s.recent(r.Context(), p, 12)
-		if err != nil {
-			return err
-		}
-		list = append(list, row{p, recent})
+	projects = slices.DeleteFunc(projects, func(p store.Project) bool { return p.Pull > 0 })
+	list, err := s.rows(r.Context(), projects, 12)
+	if err != nil {
+		return err
 	}
 	reply(w, http.StatusOK, map[string]any{"projects": list, "appsDomain": s.AppsDomain})
 	return nil
@@ -255,13 +269,34 @@ func (s *Server) showProject(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	names := []string{} // names only: the values may be passwords
-	for k := range p.Env {
-		names = append(names, k)
+	previewEnv, err := s.Store.PreviewEnv(r.Context(), p.ID)
+	if err != nil {
+		return err
 	}
-	slices.Sort(names)
-	reply(w, http.StatusOK, map[string]any{"project": p, "versions": list, "settings": names})
+	previews, err := s.Store.Previews(r.Context(), p.ID)
+	if err != nil {
+		return err
+	}
+	rows, err := s.rows(r.Context(), previews, 1)
+	if err != nil {
+		return err
+	}
+	parent := ""
+	if p.Parent != 0 {
+		of, err := s.Store.ProjectByID(r.Context(), p.Parent)
+		if err != nil {
+			return err
+		}
+		parent = of.Name
+	}
+	reply(w, http.StatusOK, map[string]any{"project": p, "versions": list, "settings": names(p.Env),
+		"previewSettings": names(previewEnv), "previews": rows, "parent": parent})
 	return nil
+}
+
+// names returns only the names of settings, because the values may be passwords.
+func names(env map[string]string) []string {
+	return append([]string{}, slices.Sorted(maps.Keys(env))...)
 }
 
 func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) error {
@@ -283,6 +318,40 @@ func (s *Server) setEnv(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if p.Env == nil {
+		p.Env = map[string]string{}
+	}
+	if err := changeEnv(w, r, p.Env); err != nil {
+		return err
+	}
+	if err := s.Store.SetEnv(r.Context(), p.ID, p.Env); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// setPreviewEnv does the same for the settings that previews get.
+func (s *Server) setPreviewEnv(w http.ResponseWriter, r *http.Request) error {
+	p, err := s.Store.Project(r.Context(), r.PathValue("name"))
+	if err != nil {
+		return err
+	}
+	env, err := s.Store.PreviewEnv(r.Context(), p.ID)
+	if err != nil {
+		return err
+	}
+	if err := changeEnv(w, r, env); err != nil {
+		return err
+	}
+	if err := s.Store.SetPreviewEnv(r.Context(), p.ID, env); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func changeEnv(w http.ResponseWriter, r *http.Request, env map[string]string) error {
 	var in map[string]string
 	if err := read(w, r, &in); err != nil {
 		return err
@@ -290,20 +359,13 @@ func (s *Server) setEnv(w http.ResponseWriter, r *http.Request) error {
 	if err := checkEnv(in); err != nil {
 		return err
 	}
-	if p.Env == nil {
-		p.Env = map[string]string{}
-	}
 	for k, v := range in {
 		if v == "" {
-			delete(p.Env, k)
+			delete(env, k)
 		} else {
-			p.Env[k] = v
+			env[k] = v
 		}
 	}
-	if err := s.Store.SetEnv(r.Context(), p.ID, p.Env); err != nil {
-		return err
-	}
-	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
 

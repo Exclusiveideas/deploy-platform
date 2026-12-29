@@ -54,6 +54,7 @@ func run() error {
 	door := &router.Router{Store: db, Log: log, Domain: domain}
 	deployer := &deploy.Deployer{
 		Store: db, Docker: dock, Log: log, Changed: door.Reload, GitHubToken: os.Getenv("GITHUB_TOKEN"),
+		GitHubAPI: "https://api.github.com", Secure: secure,
 		BuildTime: 10 * time.Minute, StartTime: time.Minute, DrainTime: 10 * time.Second,
 		CheckEvery: 2 * time.Second, NewFor: 10 * time.Minute,
 	}

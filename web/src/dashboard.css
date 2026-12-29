@@ -717,3 +717,48 @@ dialog h2 {
     width: 34px;
   }
 }
+
+/* Pull requests that are online */
+.preview-of {
+  margin-bottom: 14px;
+  overflow-wrap: anywhere;
+}
+.previews {
+  margin-bottom: 16px;
+}
+.previews li {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 16px 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+.previews h2 {
+  overflow-wrap: anywhere;
+}
+.previews li > b {
+  font-size: 18px;
+}
+.empty {
+  display: grid;
+  gap: 12px;
+  max-width: 38em;
+}
+@media (max-width: 600px) {
+  .previews li {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+  .previews .meta {
+    grid-column: 2;
+  }
+}
+@media (max-width: 860px) {
+  .bar nav {
+    gap: 18px;
+    white-space: nowrap;
+  }
+  .bar nav a {
+    font-size: 16px;
+  }
+}

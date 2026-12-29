@@ -179,8 +179,23 @@ func (d *Deployer) rescue(ctx context.Context, p store.Project, v store.Version,
 	}
 }
 
-// Delete takes a project offline and removes everything that belongs to it.
+// ErrBuilding means a project can't be deleted yet.
+var ErrBuilding = errors.New("wait for the build to finish first")
+
+// Delete takes a project and its previews offline, and removes everything that
+// belongs to them.
 func (d *Deployer) Delete(ctx context.Context, p store.Project) error {
+	if p.Pull == 0 {
+		previews, err := d.Store.Previews(ctx, p.ID)
+		if err != nil {
+			return err
+		}
+		for _, one := range previews {
+			if err := d.Delete(ctx, one); err != nil {
+				return err
+			}
+		}
+	}
 	d.goingLive.Lock()
 	defer d.goingLive.Unlock()
 	list, err := d.Store.Recent(ctx, p.ID, 1000)
@@ -189,7 +204,7 @@ func (d *Deployer) Delete(ctx context.Context, p store.Project) error {
 	}
 	for _, v := range list {
 		if v.State == store.Building {
-			return errors.New("wait for the build to finish first")
+			return ErrBuilding
 		}
 	}
 	if err := d.Store.DeleteProject(ctx, p.ID); err != nil {

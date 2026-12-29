@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { ago, plain, span, useApi, type Details, type Project, type Version } from './api'
+import { ago, isGitHub, plain, span, useApi, type Details, type Project, type Version } from './api'
 import { Log } from './Log'
+import { Previews } from './Previews'
 import { Link, useNav, useTitle } from './nav'
 import { inProgress, message, Problem, Road, SignText, Site, Status } from './parts'
 import { Settings } from './Settings'
@@ -23,7 +24,7 @@ export function ProjectPage({ name, tab, version, signOut }: Props) {
         {problem && <Link to="">All projects</Link>}
       </div>
     )
-  const { project, versions, settings } = data
+  const { project, versions, settings, previewSettings, previews, parent } = data
   const live = versions.find((v) => v.id === project.live)
   const here = `${base}/projects/${name}`
 
@@ -42,6 +43,12 @@ export function ProjectPage({ name, tab, version, signOut }: Props) {
 
   return (
     <>
+      {parent && (
+        <p className="preview-of">
+          Preview of <Link to={`/projects/${parent}/previews`}>{parent}</Link>, from{' '}
+          {demo || !isGitHub(project.repo) ? `pull request ${project.pull}` : <a href={`${project.repo}/pull/${project.pull}`}>pull request {project.pull}</a>}: {project.title}
+        </p>
+      )}
       <div className={live ? 'sign big' : 'sign big off'}>
         <div>
           <h1>{name}</h1>
@@ -56,7 +63,7 @@ export function ProjectPage({ name, tab, version, signOut }: Props) {
           {[
             ['Versions', ''],
             ['App output', '/output'],
-            ['Settings', '/settings'],
+            ...(parent ? [] : [[previews.length ? `Previews ${previews.length}` : 'Previews', '/previews'], ['Settings', '/settings']]),
           ].map(([text, path]) => (
             <Link key={text} to={`/projects/${name}${path}`} aria-current={path === (tab === 'versions' ? '' : '/' + tab) ? 'page' : undefined}>
               {text}
@@ -83,20 +90,19 @@ export function ProjectPage({ name, tab, version, signOut }: Props) {
         />
       )}
       {tab === 'output' && <Output name={name} live={live} />}
-      {tab === 'settings' && <Settings project={project} names={settings} saved={refresh} signOut={signOut} />}
+      {tab === 'previews' && !parent && <Previews project={project} previews={previews} />}
+      {tab === 'settings' && !parent && <Settings project={project} names={settings} previewNames={previewSettings} saved={refresh} />}
     </>
   )
 }
 
 const shown = (versions: Version[], number?: number) => versions.find((v) => v.number === number) ?? versions[0]
 
-const github = (repo: string) => (repo.startsWith('https://github.com/') ? repo : undefined)
-
 function Source({ project, demo }: { project: Project; demo: boolean }) {
   const text = project.repo.replace('https://github.com/', '')
   return (
     <p>
-      {demo || !github(project.repo) ? text : <a href={project.repo}>{text}</a>}
+      {demo || !isGitHub(project.repo) ? text : <a href={project.repo}>{text}</a>}
       <small>Branch {project.branch}</small>
     </p>
   )
@@ -184,7 +190,7 @@ function Versions({ project, versions, version, live, doing, pick, goBack }: Ver
               <Status state={version.state} />
               <span>{ago(version.createdAt)}</span>
               {version.liveAt > 0 && <span>Live after {span(version.liveAt - version.createdAt)}</span>}
-              {commit && (demo || !github(project.repo) ? <code>{commit}</code> : <a href={`${project.repo}/commit/${version.commit}`}><code>{commit}</code></a>)}
+              {commit && (demo || !isGitHub(project.repo) ? <code>{commit}</code> : <a href={`${project.repo}/commit/${version.commit}`}><code>{commit}</code></a>)}
             </p>
           </div>
           {version.canRollBack && (

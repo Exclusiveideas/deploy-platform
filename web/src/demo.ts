@@ -5,7 +5,7 @@ import recordings from './recordings.json'
 // happens in the visitor's browser. The logs were recorded from real builds of
 // two small sample projects.
 
-type Saved = Project & { versions: Version[]; settings: string[]; output: string }
+type Saved = Project & { versions: Version[]; settings: string[]; output: string; parent?: string }
 
 const now = () => Math.floor(Date.now() / 1000)
 const hours = 3600
@@ -43,6 +43,11 @@ let projects: Saved[] = [
     output: '> hello@1.0.0 start\n> node server.js\n\nListening on port 3000\nGET /\nGET /\nGET /' },
   { ...about, name: 'notes', repo: 'https://github.com/example/notes', domain: 'notes.apps.example.com', live: notes[1]!.id, versions: notes, settings: [], output: '' },
 ]
+
+// A pull request on hello, online at its own address.
+const idea = version(1, 'live', 2 * hours, '3a8efb5', 'Change the greeting', recordings.helloGood.map((line) => line.replace('hello.apps', 'hello-pr-6.apps')))
+projects.push({ ...about, name: 'hello-pr-6', repo: 'https://github.com/example/hello', branch: 'new-greeting', domain: 'hello-pr-6.apps.example.com', live: idea.id, versions: [idea], settings: [],
+  output: '> hello@1.0.0 start\n> node server.js\n\nListening on port 3000\nGET /', parent: 'hello', pull: 6, title: 'Say hello in a friendlier way' })
 
 function say(v: Version, text: string) {
   lines.get(v.id)?.push(text)
@@ -111,29 +116,33 @@ async function build(p: Saved, v: Version, { commit, message, log }: (typeof cha
   await bringBack(p, good, 'crashed')
 }
 
+const previewSettings = new Map([['hello', ['GREETING_COLOR']]])
 const show = (p: Saved) => p.versions.map((v) => ({ ...v, canRollBack: v.state === 'old' || v.state === 'crashed' }))
 
 async function answer(path: string, method: string, body: unknown): Promise<unknown> {
   const [, , name, action] = path.split('/')
   if (!name) {
     if (method === 'POST') throw new Error('The demo can’t build your code. The real dashboard would start its first version now.')
-    return { projects: projects.map((p) => ({ ...p, versions: show(p) })), appsDomain: 'apps.example.com' }
+    return { projects: projects.filter((p) => !p.parent).map((p) => ({ ...p, versions: show(p) })), appsDomain: 'apps.example.com' }
   }
   const p = projects.find((one) => one.name === name)
   if (!p) throw new Error('Not found')
-  if (method === 'DELETE') projects = projects.filter((one) => one !== p)
+  if (method === 'DELETE') projects = projects.filter((one) => one !== p && one.parent !== p.name)
   else if (action === 'deploy') push(p, 'good')
   else if (action === 'output') return p.output
   else if (action === 'rollback') {
     const to = p.versions.find((v) => v.id === (body as { version: number }).version)
     if (to) await bringBack(p, to)
-  } else if (action === 'env') {
+  } else if (action === 'env' || action === 'preview-env') {
     for (const [key, value] of Object.entries(body as Record<string, string>)) {
       if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) throw new Error(`"${key}" isn't a valid setting name`)
-      p.settings = p.settings.filter((one) => one !== key)
-      if (value) p.settings.push(key)
+      const names = new Set(action === 'env' ? p.settings : previewSettings.get(name))
+      if (value) names.add(key)
+      else names.delete(key)
+      if (action === 'env') p.settings = [...names]
+      else previewSettings.set(name, [...names])
     }
-  } else return { project: { ...p }, versions: show(p), settings: [...p.settings] } satisfies Details
+  } else return { project: { ...p }, versions: show(p), settings: [...p.settings], previewSettings: [...(previewSettings.get(name) ?? [])], previews: projects.filter((one) => one.parent === name).map((one) => ({ ...one, versions: show(one) })), parent: p.parent ?? '' } satisfies Details
 }
 
 export const demo: Api = {

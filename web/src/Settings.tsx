@@ -1,14 +1,19 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useApi, type Project } from './api'
 import { useNav } from './nav'
 import { Problem } from './parts'
 
-type Props = { project: Project; names: string[]; saved: () => Promise<void>; signOut: () => void }
+type Props = { project: Project; names: string[]; previewNames: string[]; saved: () => Promise<void> }
 
-export function Settings({ project, names, saved }: Props) {
+export function Settings({ project, names, previewNames, saved }: Props) {
   return (
     <div className="settings">
-      <Variables name={project.name} names={names} saved={saved} />
+      <Variables title="Settings and passwords" path={`/projects/${project.name}/env`} names={names} saved={saved}>
+        Your app reads these as environment variables. Nobody can read a value here after you save it.
+      </Variables>
+      <Variables title="Settings for previews" path={`/projects/${project.name}/preview-env`} names={previewNames} saved={saved}>
+        Previews never get the settings above, so code you’re still checking can’t touch real data. Give them their own here, such as a test database.
+      </Variables>
       <Pushes project={project} />
       <section>
         <div>
@@ -29,7 +34,10 @@ export function Settings({ project, names, saved }: Props) {
   )
 }
 
-function Variables({ name, names, saved }: { name: string; names: string[]; saved: () => Promise<void> }) {
+type VariablesProps = { title: string; path: string; names: string[]; saved: () => Promise<void>; children: ReactNode }
+
+function Variables({ title, path, names, saved, children }: VariablesProps) {
+  const box = useRef<HTMLInputElement>(null)
   const { call } = useApi()
   const [key, setKey] = useState('')
   const [value, setValue] = useState('')
@@ -39,7 +47,7 @@ function Variables({ name, names, saved }: { name: string; names: string[]; save
     setProblem('')
     setNote('')
     try {
-      await call(`/projects/${name}/env`, 'PUT', { [k]: v })
+      await call(path, 'PUT', { [k]: v })
       if (v) {
         setKey('')
         setValue('')
@@ -53,8 +61,8 @@ function Variables({ name, names, saved }: { name: string; names: string[]; save
   return (
     <section>
       <div>
-        <h2>Settings and passwords</h2>
-        <p className="quiet">Your app reads these as environment variables. Nobody can read a value here after you save it.</p>
+        <h2>{title}</h2>
+        <p className="quiet">{children}</p>
       </div>
       <div>
         {names.length > 0 && (
@@ -62,7 +70,7 @@ function Variables({ name, names, saved }: { name: string; names: string[]; save
             {names.map((n) => (
               <li key={n}>
                 <code>{n}</code>
-                <button className="quiet-button" aria-label={`Change ${n}`} onClick={() => (setKey(n), document.getElementById('value')?.focus())}>
+                <button className="quiet-button" aria-label={`Change ${n}`} onClick={() => (setKey(n), box.current?.focus())}>
                   Change
                 </button>
                 <button className="quiet-button" aria-label={`Remove ${n}`} onClick={() => save(n, '')}>
@@ -85,7 +93,7 @@ function Variables({ name, names, saved }: { name: string; names: string[]; save
           </label>
           <label>
             Value
-            <input id="value" required type="password" autoComplete="new-password" value={value} onChange={(e) => setValue(e.target.value)} />
+            <input ref={box} required type="password" autoComplete="new-password" value={value} onChange={(e) => setValue(e.target.value)} />
           </label>
           <button>Save</button>
         </form>
@@ -106,7 +114,7 @@ function Pushes({ project }: { project: Project }) {
     <section>
       <div>
         <h2>Go live on every push</h2>
-        <p className="quiet">Add a webhook once, and GitHub tells the platform about each push to {project.branch}.</p>
+        <p className="quiet">Add a webhook once, and GitHub tells the platform about each push to {project.branch}, and about pull requests that need a preview.</p>
       </div>
       <dl>
         <dt>Where</dt>
@@ -137,7 +145,7 @@ function Pushes({ project }: { project: Project }) {
           </span>
         </dd>
         <dt>Events</dt>
-        <dd>Just the push event</dd>
+        <dd>Choose “Let me select individual events”, then Pushes and Pull requests</dd>
       </dl>
     </section>
   )

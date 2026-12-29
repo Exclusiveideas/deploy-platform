@@ -37,6 +37,22 @@ create table if not exists log_lines (
 );
 create index if not exists log_lines_version on log_lines (version_id, id);
 
+-- A preview is a project of its own, made from a pull request on another project.
+create table if not exists previews (
+  project_id integer primary key references projects (id) on delete cascade,
+  parent_id  integer not null references projects (id) on delete cascade,
+  number     integer not null,            -- of the pull request
+  title      text not null,
+  is_open    integer not null default 1,
+  pushed_at  integer not null default (unixepoch())
+);
+
+-- Previews never get a project's real settings. These are the ones they do get.
+create table if not exists preview_settings (
+  project_id integer primary key references projects (id) on delete cascade,
+  env        text not null
+);
+
 -- Apps that visitors uploaded. We don't trust any of them.
 create table if not exists visitor_apps (
   id         text primary key,            -- random, and the first part of its address

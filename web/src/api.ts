@@ -22,10 +22,13 @@ export type Project = {
   port: number
   healthPath: string
   live: number
+  // Only a preview has these.
+  pull?: number
+  title?: string
 }
 
 export type Row = Project & { versions: Version[] }
-export type Details = { project: Project; versions: Version[]; settings: string[] }
+export type Details = { project: Project; versions: Version[]; settings: string[]; previewSettings: string[]; previews: Row[]; parent: string }
 
 // Api is everything the pages need from the platform. The demo dashboard has
 // its own one, which plays back recorded builds in the browser.
@@ -79,6 +82,8 @@ export function stream(url: string, onLines: (lines: string[]) => void) {
 
 export const ApiContext = createContext<Api>(server)
 export const useApi = () => useContext(ApiContext)
+
+export const isGitHub = (repo: string) => repo.startsWith('https://github.com/')
 
 export const busy = (v?: Version | null) => !!v && ['waiting', 'building', 'starting'].includes(v.state)
 
