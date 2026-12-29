@@ -110,3 +110,48 @@
   height: auto;
   max-height: 480px;
 }
+
+/* Samples for people without an app at hand */
+.samples {
+  display: grid;
+  margin: 12px 0 0;
+  padding: 0;
+  border: 0;
+}
+.samples legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 650;
+}
+.samples button {
+  display: grid;
+  justify-content: stretch;
+  padding: 12px 14px 9px;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+}
+.samples button:hover:not(:disabled) {
+  background: var(--ground);
+}
+.samples b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.samples small {
+  color: var(--quiet);
+  font-weight: 400;
+}
+.loading h1 {
+  margin-bottom: 14px;
+  color: var(--ink);
+}
+.shut {
+  display: grid;
+  justify-items: start;
+  gap: 18px;
+  max-width: 36em;
+  padding-top: 20px;
+}

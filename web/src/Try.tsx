@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { clock, server, stream, type Upload } from './api'
-import { useTitle } from './nav'
+import { Link, useTitle } from './nav'
 import { Mark, Problem } from './parts'
 import { useLoad } from './useLoad'
 
@@ -36,12 +36,15 @@ function Choose({ open, done }: { open: boolean; done: () => Promise<void> }) {
     setFile(fine && f.size <= 10 * 1024 * 1024 ? f : undefined)
     setProblem(!fine ? 'Choose a zip file. On most computers, right-click the folder to compress it.' : f.size > 10 * 1024 * 1024 ? 'That file is larger than 10 MB. Leave out node_modules and large pictures.' : '')
   }
-  const submit = async (e: FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!file && !link.trim()) return setProblem('Choose a zip file or paste a GitHub link')
+    if (file) void send('file', file)
+    else void send('link', link.trim())
+  }
+  const send = async (what: 'file' | 'link' | 'sample', value: File | string) => {
     const form = new FormData()
-    if (file) form.append('file', file)
-    else form.append('link', link.trim())
+    form.append(what, value)
     setSending(true)
     setProblem('')
     try {
@@ -52,12 +55,21 @@ function Choose({ open, done }: { open: boolean; done: () => Promise<void> }) {
     }
     setSending(false)
   }
+  if (!open)
+    return (
+      <div className="shut">
+        <h1>Uploads are closed right now</h1>
+        <p>I open them now and then, so visitors can put their own app on my server for a while. The demo is always open.</p>
+        <Link className="button" to="/demo">
+          Open the demo dashboard
+        </Link>
+      </div>
+    )
   return (
     <div className="add">
       <form onSubmit={submit}>
         <h1>Put your own app online</h1>
         <p>Upload an app and it gets its own address that you can share with anyone. It stays for at least an hour, and up to a day when there’s room.</p>
-        {!open && <p className="problem">Uploads are closed right now. Come back later, or try the demo.</p>}
         <label
           className={over ? 'drop over' : 'drop'}
           onDragOver={(e) => {
@@ -91,10 +103,19 @@ function Choose({ open, done }: { open: boolean; done: () => Promise<void> }) {
         </label>
         <Problem text={problem} />
         <div className="actions">
-          <button className="work" disabled={sending || !open}>
+          <button className="work" disabled={sending}>
             {sending ? 'Checking it' : 'Check and put online'}
           </button>
         </div>
+        <fieldset className="samples" disabled={sending}>
+          <legend>No app at hand? Use one of mine</legend>
+          {samples.map(([name, title, text]) => (
+            <button key={name} type="button" onClick={() => void send('sample', name)}>
+              <b>{title}</b>
+              <small>{text}</small>
+            </button>
+          ))}
+        </fieldset>
       </form>
       <aside>
         <h2>What works</h2>
@@ -114,6 +135,12 @@ function Choose({ open, done }: { open: boolean; done: () => Promise<void> }) {
     </div>
   )
 }
+
+const samples = [
+  ['drawing', 'Drawing board', 'A website. It’s online in a second or two.'],
+  ['guestbook', 'Guestbook', 'A Node.js server. You can watch it being built.'],
+  ['login', 'Fake sign-in page', 'It asks for a password, so it gets refused.'],
+] as const
 
 const titles: Record<Upload['state'], string> = {
   queued: 'is waiting for its turn',
@@ -173,7 +200,13 @@ function Yours({ app: a, refresh, another, open }: { app: Upload; refresh: () =>
       <Problem text={problem} />
       <div className="actions">
         {online && (
+          <a className="button" href={a.url} target="_blank" rel="noreferrer">
+            Open it
+          </a>
+        )}
+        {online && (
           <button
+            className="quiet-button"
             onClick={() =>
               navigator.clipboard.writeText(a.url).then(() => {
                 setCopied(true)

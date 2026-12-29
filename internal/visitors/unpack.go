@@ -179,8 +179,8 @@ var errNotTar = problem("The build didn't finish properly")
 // readTar goes through what came out of a box. The visitor's code could have
 // written anything there, so we accept plain files, folders and links and
 // nothing else.
-func readTar(r io.Reader, each func(*tar.Header, io.Reader) error) error {
-	t, left := tar.NewReader(io.LimitReader(r, 2*maxBuilt)), int64(maxBuilt)
+func readTar(r io.Reader, most int64, each func(*tar.Header, io.Reader) error) error {
+	t, left := tar.NewReader(io.LimitReader(r, 2*maxBuilt)), most
 	for n := 0; ; n++ {
 		h, err := t.Next()
 		if errors.Is(err, io.EOF) {
@@ -200,7 +200,7 @@ func readTar(r io.Reader, each func(*tar.Header, io.Reader) error) error {
 			return errNotTar
 		}
 		if left -= h.Size; h.Size < 0 || left < 0 || n > maxBuiltNum {
-			return problem("The app is larger than 400 MB with its packages")
+			return problem(fmt.Sprintf("The finished app is larger than %d MB", most>>20))
 		}
 		clean := &tar.Header{Name: name, Size: h.Size, Typeflag: h.Typeflag, Uid: boxUser, Gid: boxUser, Mode: 0o644 | h.Mode&0o111}
 		switch h.Typeflag {
@@ -226,7 +226,7 @@ func saveApp(r io.Reader, file string) error {
 	}
 	defer f.Close()
 	t := tar.NewWriter(f)
-	if err := readTar(r, func(h *tar.Header, body io.Reader) error {
+	if err := readTar(r, maxBuilt, func(h *tar.Header, body io.Reader) error {
 		if err := t.WriteHeader(h); err != nil {
 			return err
 		}
@@ -243,7 +243,7 @@ func saveApp(r io.Reader, file string) error {
 
 // saveSite unpacks a built website. A website is only files, so links go.
 func saveSite(r io.Reader, dir *os.Root) error {
-	return readTar(r, func(h *tar.Header, body io.Reader) error {
+	return readTar(r, maxUnpacked, func(h *tar.Header, body io.Reader) error {
 		if h.Typeflag != tar.TypeReg {
 			return nil
 		}

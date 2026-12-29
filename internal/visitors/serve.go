@@ -65,9 +65,30 @@ func (s *Service) Serve(w http.ResponseWriter, r *http.Request, domain string) {
 		page(w, http.StatusGone, "This app is no longer here", "Visitors' apps stay online for an hour, and up to a day when there is room.")
 		return
 	}
+	s.mu.Lock()
+	full, spent := one.visits >= maxVisits, one.sent > maxSent
+	if !full {
+		one.visits++
+	}
+	s.mu.Unlock()
+	if full {
+		w.Header().Set("Retry-After", "5")
+		page(w, http.StatusServiceUnavailable, "This app is very busy", "Open the page again in a few seconds.")
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
 	b := &bannered{ResponseWriter: w, banner: s.banner(id), wanted: r.Method == http.MethodGet}
-	defer b.finish()
+	defer func() {
+		b.finish()
+		s.mu.Lock()
+		one.visits--
+		one.sent += b.sent
+		s.mu.Unlock()
+	}()
+	if spent {
+		page(w, http.StatusTooManyRequests, "This app has used up its traffic", "Each app can send 2 GB while it's here.")
+		return
+	}
 	if one.site != nil {
 		r.Header.Del("Range") // the banner would end up in the wrong place
 		one.site.ServeHTTP(b, r)
@@ -96,7 +117,12 @@ type bannered struct {
 	banner       string
 	wanted, html bool
 	started      bool
+	sent         int64
 }
+
+var webPage = regexp.MustCompile(`(?i)^\s*(text/html|application/xhtml)`)
+
+var picture = regexp.MustCompile(`(?i)^[^;]*xml`)
 
 var cookieDomain = regexp.MustCompile(`(?i);\s*domain=[^;]*`)
 
@@ -117,8 +143,12 @@ func (b *bannered) WriteHeader(status int) {
 		h["Set-Cookie"][i] = cookieDomain.ReplaceAllString(c, "")
 	}
 	b.html = b.wanted && status != http.StatusNotModified && status != http.StatusNoContent &&
-		strings.HasPrefix(strings.ToLower(h.Get("Content-Type")), "text/html") && h.Get("Content-Encoding") == ""
+		webPage.MatchString(h.Get("Content-Type"))
+	if picture.MatchString(h.Get("Content-Type")) {
+		h.Set("Content-Security-Policy", "sandbox") // a drawing can hold a whole page, without the banner
+	}
 	if b.html {
+		h.Del("Content-Encoding") // we never ask for a compressed page
 		h.Del("Content-Length")
 		h.Del("Etag")
 		h.Del("Last-Modified")
@@ -134,7 +164,9 @@ func (b *bannered) Write(p []byte) (int, error) {
 		}
 		b.WriteHeader(http.StatusOK)
 	}
-	return b.ResponseWriter.Write(p)
+	n, err := b.ResponseWriter.Write(p)
+	b.sent += int64(n)
+	return n, err
 }
 
 // Unwrap lets the proxy reach the real connection, for streaming and WebSockets.

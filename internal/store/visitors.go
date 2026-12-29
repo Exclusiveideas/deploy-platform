@@ -115,8 +115,13 @@ func (s *Store) VisitorApps(ctx context.Context, states ...string) ([]VisitorApp
 	return list, rows.Err()
 }
 
-// ForgetVisitorApps deletes what we know about apps that ended a week ago.
+// ForgetVisitorApps deletes logs after two days, and what else we know about
+// apps that ended after a week.
 func (s *Store) ForgetVisitorApps(ctx context.Context) error {
+	if _, err := s.db.ExecContext(ctx, `delete from visitor_log where app_id in (select id from visitor_apps
+		where created_at < unixepoch() - 2 * 86400)`); err != nil {
+		return err
+	}
 	_, err := s.db.ExecContext(ctx, `delete from visitor_apps where created_at < unixepoch() - 7 * 86400
 		and state in ('refused', 'failed', 'expired', 'removed')`)
 	return err

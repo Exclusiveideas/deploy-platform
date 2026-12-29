@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -38,7 +37,7 @@ func (s *Server) signedIn(r *http.Request) bool {
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
-	if !s.logins.allow() {
+	if !s.logins.allow(s.origin(r), 10) || !s.logins.allow("everyone", 300) {
 		problem(w, http.StatusTooManyRequests, "Too many tries. Wait a minute")
 		return
 	}
@@ -63,21 +62,4 @@ func (s *Server) setCookie(w http.ResponseWriter, value string, age int) {
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: value, Path: "/", MaxAge: age,
 		HttpOnly: true, Secure: s.Secure, SameSite: http.SameSiteStrictMode})
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// limiter allows ten sign-in tries a minute, for everyone together.
-type limiter struct {
-	mu    sync.Mutex
-	start time.Time
-	used  int
-}
-
-func (l *limiter) allow() bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if time.Since(l.start) > time.Minute {
-		l.start, l.used = time.Now(), 0
-	}
-	l.used++
-	return l.used <= 10
 }

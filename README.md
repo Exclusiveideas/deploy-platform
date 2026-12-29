@@ -42,6 +42,13 @@ address for at least an hour. I don't trust any of these apps:
    the [OSV](https://osv.dev) list of malicious packages first, and install scripts
    never run.
 
+People without an app at hand can use a sample from
+[internal/visitors/samples](internal/visitors/samples). It goes through the same steps.
+
+Nobody can hold up the others: uploads, builds, files, visits and traffic all have a
+limit for each app or each place on the internet. The banner on every app is a warning,
+not a wall. An app's own code can hide it.
+
 Four apps are awake at a time. An app nobody visits goes to sleep and wakes on the next
 visit. When all 20 places are taken, the oldest app that has had its hour makes room.
 One switch in the dashboard removes them all.

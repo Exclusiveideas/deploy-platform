@@ -13,6 +13,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"os/exec"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -487,5 +488,155 @@ func TestTheBoxHolds(t *testing.T) {
 		} else if time.Now().After(end) {
 			t.Fatalf("didn't come back: %d %s", code, body)
 		}
+	}
+}
+
+func TestNobodyCanHoldUpTheRest(t *testing.T) {
+	p := open(t)
+
+	// Someone starts an upload and never finishes it.
+	slow, end := io.Pipe()
+	defer func() { _ = end.Close() }()
+	req, _ := http.NewRequest("POST", p.url+"/api/try", slow)
+	req.Header.Set("Content-Type", "multipart/form-data; boundary=x")
+	req.Header.Set("X-Forwarded-For", "6.0.0.1")
+	go func() { _, _ = http.DefaultClient.Do(req) }()
+	_, _ = io.WriteString(end, "--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.zip\"\r\n\r\nPK")
+	time.Sleep(300 * time.Millisecond)
+	fast := p.person("6.0.0.2")
+	fast.client.Timeout = 5 * time.Second
+	fast.upload(files{"index.html": "x"})
+
+	// Someone guesses my password until they're stopped. I can still sign in.
+	guess := func(ip, password string) int {
+		code, _ := p.person(ip).do("POST", "/api/login", "application/json", strings.NewReader(`{"password":"`+password+`"}`))
+		return code
+	}
+	for range 10 {
+		guess("6.0.0.3", "wrong")
+	}
+	if code := guess("6.0.0.3", "wrong"); code != 429 {
+		t.Errorf("the eleventh guess got %d", code)
+	}
+	if code := guess("6.0.0.4", "test-password"); code != 204 {
+		t.Errorf("locked out by someone else's guesses: %d", code)
+	}
+
+	// An app that never answers gets more visits than it can hold.
+	id := p.person("6.0.0.5").upload(server(`require('http').createServer((q, s) => { if (q.url === '/') s.end('ok') }).listen(process.env.PORT)`))
+	codes := make(chan int, 200)
+	for range 200 {
+		go func() {
+			req, _ := http.NewRequest("GET", p.url+"/hang", nil)
+			req.Host = id + ".guests.test"
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			res, err := http.DefaultClient.Do(req.WithContext(ctx))
+			if err != nil {
+				codes <- 0
+				return
+			}
+			_ = res.Body.Close()
+			codes <- res.StatusCode
+		}()
+	}
+	refused := 0
+	for range 200 {
+		if <-codes == 503 {
+			refused++
+		}
+	}
+	if refused < 100 {
+		t.Errorf("only %d of 200 waiting visits were turned away", refused)
+	}
+}
+
+func TestBuildCannotFloodTheGate(t *testing.T) {
+	p := open(t)
+	who := p.person("6.1.0.1")
+	_, a := who.uploadZip(zipped(files{
+		"package.json": `{"scripts":{"build":"node b.js"}}`,
+		"b.js": `const net = require('net'); let open = 0
+			for (let i = 0; i < 3000; i++) net.connect('/door/gate.sock').on('connect', function () { this.write('GET /a HTTP/1.1\r\n'); open++ }).on('close', () => open--).on('error', () => {})
+			setTimeout(() => { console.log('still open: ' + open); process.exit(1) }, 4000)`,
+	}))
+	id := a["id"].(string)
+	var most int
+	for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		most = max(most, runtime.NumGoroutine())
+		if _, a := who.do("GET", "/api/try/"+id, "", nil); a["state"] == "failed" {
+			break
+		}
+	}
+	if most > 500 {
+		t.Errorf("the platform had %d things going on at once", most)
+	}
+	t.Logf("at most %d goroutines. %s", most, who.log(id))
+}
+
+func TestSmallFilesCannotFillTheDisk(t *testing.T) {
+	p := open(t)
+	who := p.person("6.2.0.1")
+	_, a := who.uploadZip(zipped(files{
+		"package.json": `{"scripts":{"build":"node b.js"}}`,
+		"b.js":         `const fs = require('fs'); for (let i = 0; i < 2e6; i++) { if (i % 1000 === 0) fs.mkdirSync('d' + i / 1000); fs.writeFileSync('d' + Math.floor(i / 1000) + '/' + i, '') }`,
+	}))
+	if end := who.wait(a["id"].(string)); !strings.Contains(end["reason"].(string), "files") {
+		t.Errorf("%v", end)
+	}
+}
+
+func TestSamples(t *testing.T) {
+	p := open(t)
+	for i, c := range []struct{ name, state, text string }{
+		{"drawing", "live", "Draw something"},
+		{"guestbook", "live", "Hello from the server!"},
+		{"login", "refused", ""},
+	} {
+		who := p.person(fmt.Sprintf("6.3.0.%d", i))
+		var form bytes.Buffer
+		m := multipart.NewWriter(&form)
+		_ = m.WriteField("sample", c.name)
+		_ = m.Close()
+		code, a := who.do("POST", "/api/try", m.FormDataContentType(), &form)
+		if code != 201 {
+			t.Fatalf("%s: %d %v", c.name, code, a)
+		}
+		id := a["id"].(string)
+		if end := who.wait(id); end["state"] != c.state {
+			t.Errorf("%s: %v\n%s", c.name, end, who.log(id))
+		}
+		if c.text != "" {
+			if _, body := p.visit(id, "/"); !strings.Contains(body, c.text) {
+				t.Errorf("%s shows %s", c.name, body)
+			}
+		}
+	}
+}
+
+func TestHidingTheBanner(t *testing.T) {
+	p := open(t)
+	id := p.person("6.4.0.1").upload(server(`require('http').createServer((q, s) => {
+		if (q.url === '/packed') s.setHeader('Content-Encoding', 'br')
+		s.setHeader('Content-Type', q.url === '/drawing' ? 'image/svg+xml' : 'text/html')
+		s.end('<p>hi')
+	}).listen(process.env.PORT)`))
+	get := func(path string) (http.Header, string) {
+		req, _ := http.NewRequest("GET", p.url+path, nil)
+		req.Host = id + ".guests.test"
+		req.Header.Set("Accept-Encoding", "br")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return res.Header, string(b)
+	}
+	if h, body := get("/packed"); h.Get("Content-Encoding") != "" || !strings.Contains(body, "Made by a visitor") {
+		t.Errorf("a compressed page has no banner: %v %s", h, body)
+	}
+	if h, _ := get("/drawing"); h.Get("Content-Security-Policy") != "sandbox" {
+		t.Errorf("a drawing can run code: %v", h)
 	}
 }

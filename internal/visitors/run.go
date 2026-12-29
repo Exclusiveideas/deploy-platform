@@ -85,7 +85,7 @@ func (s *Service) makeRoom(ctx context.Context) bool {
 		s.Log.Error("count visitor apps", "error", err)
 		return false
 	}
-	if len(apps) < places && freeDisk(s.Boxes.Dir) > keepFree {
+	if len(apps) < places && hasRoom(s.Boxes.Dir) {
 		return true
 	}
 	for _, a := range apps {
@@ -181,8 +181,8 @@ func (s *Service) build(ctx context.Context, a *store.VisitorApp, source *os.Roo
 	}
 	g := &gate{npm: s.Npm, badList: s.BadList, known: &s.known}
 	g.left.Store(maxDownload)
-	srv := &http.Server{Handler: g, ReadHeaderTimeout: 10 * time.Second, MaxHeaderBytes: 16 << 10}
-	go func() { _ = srv.Serve(l) }()
+	srv := &http.Server{Handler: g, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 16 << 10}
+	go func() { _ = srv.Serve(fewCalls{l, make(chan struct{}, 64)}) }()
 	defer srv.Close()
 
 	limited, cancel := context.WithTimeout(ctx, s.BuildTime)

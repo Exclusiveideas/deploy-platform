@@ -436,6 +436,12 @@ button.lane:hover:not(:disabled) {
   font: 14px/1.6 var(--mono);
   overscroll-behavior: contain;
 }
+/* A finished log is as tall as it needs to be. */
+.lines:not(:has(.cursor)) {
+  height: auto;
+  min-height: 130px;
+  max-height: min(560px, 70vh);
+}
 .lines > .quiet {
   padding-inline: 16px;
 }
