@@ -4,6 +4,7 @@ package router
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -103,10 +104,25 @@ func (r *Router) proxy(address string) http.Handler {
 	}
 }
 
+// page is what visitors see when there's no app to show them. It looks like a
+// road sign, as the rest of the platform does, and needs no other files.
 func page(w http.ResponseWriter, status int, text string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	_, _ = w.Write([]byte(`<!doctype html><meta name="viewport" content="width=device-width"><title>` + http.StatusText(status) +
-		`</title><p style="font:18px/1.5 system-ui;max-width:32em;margin:20vh auto;padding:0 16px">` + text + `.</p>`))
+	colours := "#ff8a1f;color:#17201b" // orange: something is being worked on
+	if status == http.StatusNotFound {
+		colours = "#006b45;color:#fff"
+	}
+	_, _ = fmt.Fprintf(w, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>%s</title>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#eff1ed;font:700 clamp(24px,4vw,40px)/1.2 Overpass,"Helvetica Neue",Arial,sans-serif}
+p{box-sizing:border-box;width:min(640px,100vw - 32px);margin:0;padding:6px;border-radius:16px;background:%s}
+span{display:block;padding:48px 40px;border:3px solid;border-radius:11px}
+@media(prefers-color-scheme:dark){body{background:#181c1a}}
+</style>
+<p><span>%s.</span></p>
+</html>
+`, http.StatusText(status), colours, text)
 }

@@ -3,6 +3,10 @@
 Push code to GitHub and it goes live on my server. If the new version doesn't
 work, visitors keep seeing the old one.
 
+[Watch it switch versions, or try the demo dashboard](https://deploy.muftau.dev)
+
+![The front page: traffic keeps moving on version 4 while version 5 is built beside it](docs/front.webp)
+
 ## How it works
 
 1. GitHub tells the platform about a push. The platform saves the job in SQLite,
@@ -94,6 +98,12 @@ In the GitHub repository, open Settings, Webhooks, Add webhook:
 | Secret | `WEBHOOK_SECRET` from `deploy/.env` |
 | Events | Just the push event |
 
+### What other people see
+
+Without the password, visitors get a page that explains the platform, and a demo
+dashboard at `/demo`. The demo runs in their browser. It plays back logs from real
+builds of two sample projects, and never calls the server.
+
 ### Keep the password safe
 
 The platform can start any container, so whoever signs in to it controls the whole
@@ -109,5 +119,5 @@ server. It is only for projects I trust.
 | `internal/router` | The front door: sends each address to the right app |
 | `internal/api` | Sign-in, GitHub's messages and everything the dashboard uses |
 | `cmd/app` | Starts it all |
-| `web` | The dashboard, in TypeScript and React |
+| `web` | The front page, the dashboard and its demo, in TypeScript and React |
 | `deploy` | Everything needed to run it on a server |

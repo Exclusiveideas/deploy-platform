@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -105,6 +106,31 @@ func read(w http.ResponseWriter, r *http.Request, into any) error {
 	return nil
 }
 
+type version struct {
+	store.Version
+	CanRollBack bool `json:"canRollBack"`
+}
+
+// recent returns a project's newest versions, and always the one that's live.
+func (s *Server) recent(ctx context.Context, p store.Project, limit int) ([]version, error) {
+	found, err := s.Store.Recent(ctx, p.ID, limit)
+	if err != nil {
+		return nil, err
+	}
+	if p.Live != 0 && !slices.ContainsFunc(found, func(v store.Version) bool { return v.ID == p.Live }) {
+		live, err := s.Store.Version(ctx, p.Live)
+		if err != nil {
+			return nil, err
+		}
+		found = append(found, live)
+	}
+	list := []version{}
+	for _, v := range found {
+		list = append(list, version{v, v.Image != "" && (v.State == store.Old || v.State == store.Crashed)})
+	}
+	return list, nil
+}
+
 func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) error {
 	projects, err := s.Store.Projects(r.Context())
 	if err != nil {
@@ -112,19 +138,15 @@ func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) error {
 	}
 	type row struct {
 		store.Project
-		Latest *store.Version `json:"latest"`
+		Versions []version `json:"versions"`
 	}
 	list := []row{}
 	for _, p := range projects {
-		one := row{Project: p}
-		recent, err := s.Store.Recent(r.Context(), p.ID, 1)
+		recent, err := s.recent(r.Context(), p, 12)
 		if err != nil {
 			return err
 		}
-		if len(recent) > 0 {
-			one.Latest = &recent[0]
-		}
-		list = append(list, one)
+		list = append(list, row{p, recent})
 	}
 	reply(w, http.StatusOK, map[string]any{"projects": list, "appsDomain": s.AppsDomain})
 	return nil
@@ -220,22 +242,15 @@ func (s *Server) showProject(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	versions, err := s.Store.Recent(r.Context(), p.ID, 30)
+	list, err := s.recent(r.Context(), p, 30)
 	if err != nil {
 		return err
-	}
-	type row struct {
-		store.Version
-		CanRollBack bool `json:"canRollBack"`
-	}
-	list := []row{}
-	for _, v := range versions {
-		list = append(list, row{v, v.Image != "" && (v.State == store.Old || v.State == store.Crashed)})
 	}
 	names := []string{} // names only: the values may be passwords
 	for k := range p.Env {
 		names = append(names, k)
 	}
+	slices.Sort(names)
 	reply(w, http.StatusOK, map[string]any{"project": p, "versions": list, "settings": names})
 	return nil
 }

@@ -180,7 +180,7 @@ func node(server string) map[string]string {
 	return map[string]string{"package.json": `{"name":"a","scripts":{"start":"node server.js"}}`, "server.js": server}
 }
 
-const hello = `require('http').createServer((q, r) => { if (q.url == '/die') process.exit(1); r.end('%s ' + (process.env.GREETING || '')) }).listen(process.env.PORT)`
+const hello = `require('http').createServer((q, r) => { if (q.url == '/die') { console.log('goodbye'); process.exit(1) } r.end('%s ' + (process.env.GREETING || '')) }).listen(process.env.PORT)`
 
 func (p *platform) push(r repo, commit, message, signWith string) (int, string) {
 	p.t.Helper()
@@ -329,8 +329,12 @@ func TestCrashSoonAfterGoingLiveRollsBackByItself(t *testing.T) {
 	p.waitFor("crash", 3, store.Live)
 	p.mustSee("crash", "good")
 	t.Logf("back after %s", time.Since(began).Round(10*time.Millisecond))
-	if v := p.waitFor("crash", 2, store.Crashed); v.Reason == "" {
+	v := p.waitFor("crash", 2, store.Crashed)
+	if v.Reason == "" {
 		t.Error("no reason given")
+	}
+	if log := p.log(v); !strings.Contains(log, "app: goodbye") {
+		t.Errorf("the log doesn't say what the app printed last:\n%s", log)
 	}
 }
 
@@ -386,6 +390,34 @@ func TestWebsitesAndNewerPushes(t *testing.T) {
 	}
 	if code, _ := p.visit("nobody"); code != 404 {
 		t.Errorf("an unknown address answers %d", code)
+	}
+}
+
+func TestListAlwaysHasTheLiveVersion(t *testing.T) {
+	t.Parallel()
+	p, ctx := start(t, filepath.Join(t.TempDir(), "p.db")), context.Background()
+	if err := p.db.AddProject(ctx, store.Project{Name: "old", Repo: "x", Branch: "main", Domain: "old.apps.test", Port: 3000, HealthPath: "/"}); err != nil {
+		t.Fatal(err)
+	}
+	project, err := p.db.Project(ctx, "old")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 40 {
+		v, err := p.db.AddVersion(ctx, store.Version{ProjectID: project.ID, Message: fmt.Sprint("Try ", i), State: store.Failed})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			if _, err := p.db.GoLive(ctx, v, store.Old, ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, path := range []string{"/api/projects", "/api/projects/old"} {
+		if _, out := p.api("GET", path, nil); !strings.Contains(out, `"Try 0"`) || !strings.Contains(out, `"Try 39"`) {
+			t.Errorf("%s leaves out a version: %s", path, out)
+		}
 	}
 }
 

@@ -1,0 +1,713 @@
+.dashboard {
+  display: grid;
+  gap: 24px;
+  padding: 8px var(--side) 72px;
+}
+.loading {
+  padding-block: 20vh;
+  text-align: center;
+  color: var(--quiet);
+}
+.title,
+.bar,
+.version > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+/* All projects */
+.projects {
+  display: grid;
+  gap: 16px;
+}
+.projects > li {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  border-radius: 12px;
+  background: var(--ground);
+}
+.projects .sign {
+  display: grid;
+  gap: 2px;
+}
+.projects .sign h2 {
+  font-size: 27px;
+}
+.projects .seen {
+  margin-top: 14px;
+  font-size: 16px;
+}
+.projects .recent {
+  display: grid;
+  align-content: space-between;
+  gap: 14px;
+  padding: 22px 24px 18px;
+}
+.recent p {
+  display: flex;
+  gap: 14px;
+  font-size: 16px;
+}
+.recent p > span:last-child {
+  overflow-wrap: anywhere;
+}
+.recent small {
+  display: block;
+  color: var(--quiet);
+}
+
+/* The road a project's visitors drove on */
+.road {
+  display: flex;
+  padding-top: 2px;
+}
+.road li {
+  position: relative;
+  display: grid;
+  flex: var(--grow) 1 52px;
+  align-content: start;
+  gap: 6px;
+}
+.road.small li {
+  flex-basis: 26px;
+}
+.lane {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: start;
+  width: 100%;
+  min-height: 44px;
+  padding: 3px 12px 0;
+  border-radius: 0;
+  background: var(--asphalt);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 750;
+}
+button.lane:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--asphalt) 85%, #fff);
+}
+/* Lane markings, after the number */
+.lane::after {
+  content: '';
+  flex: 1;
+  height: 3px;
+  margin: -3px -12px 0 10px;
+  background: repeating-linear-gradient(90deg, #ffffff8c 0 14px, transparent 14px 26px);
+}
+.road li + li .lane {
+  box-shadow: inset 3px 0 var(--bg);
+}
+.projects .road li + li .lane {
+  box-shadow: inset 3px 0 var(--ground);
+}
+.road li:first-child .lane {
+  border-radius: 6px 0 0 6px;
+}
+.road .live .lane {
+  background: var(--green);
+}
+/* The live version points at the visitors */
+.road .live .lane,
+.road li:last-child .lane {
+  padding-right: 26px;
+  clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 50%, calc(100% - 15px) 100%, 0 100%);
+}
+.road .live .lane::after {
+  background: repeating-linear-gradient(90deg, #fff 0 14px, transparent 14px 26px);
+}
+.road .none .lane {
+  background: repeating-linear-gradient(90deg, var(--line) 0 8px, transparent 8px 14px) center / 100% 3px no-repeat;
+}
+.road .none .lane::after {
+  content: none;
+}
+.road .lane:focus-visible {
+  outline-offset: -5px;
+  outline-color: #fff;
+}
+.road.small .lane {
+  min-height: 30px;
+  padding-left: 9px;
+  font-size: 15px;
+}
+.under {
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 26px;
+  padding-left: 3px;
+}
+.under > span {
+  padding: 3px 5px;
+}
+.under small {
+  padding: 5px 9px;
+  color: var(--quiet);
+}
+.under button {
+  gap: 6px;
+  min-height: 32px;
+  padding: 3px 8px 0;
+  background: none;
+  color: var(--ink);
+}
+.under button .mark {
+  margin-top: -3px;
+}
+.under button:hover:not(:disabled) {
+  background: var(--ground);
+}
+.road [aria-pressed='true'] {
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 4px;
+}
+
+/* One project */
+.sign.big {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px 48px;
+  padding: 28px 32px 22px;
+}
+.big h1 {
+  font-size: clamp(36px, 5vw, 56px);
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+.big .site {
+  font-size: 19px;
+}
+.big .seen {
+  max-width: 440px;
+  font-size: 18px;
+}
+.big .seen b {
+  font-size: 25px;
+  line-height: 1.25;
+}
+.sign .seen[class] {
+  animation: arrive 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes arrive {
+  from {
+    transform: translateY(14px);
+    opacity: 0;
+  }
+}
+
+.works {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 70px;
+  align-items: center;
+  gap: 12px 32px;
+  padding: 24px 24px 14px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--works);
+}
+.works::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto -34px;
+  height: 9px;
+  background: repeating-linear-gradient(120deg, var(--orange) 0 14.7px, #17201b 14.7px 29.4px);
+  animation: tape 1.4s linear infinite;
+}
+@keyframes tape {
+  to {
+    transform: translateX(33.95px);
+  }
+}
+.works ol {
+  display: flex;
+}
+.works li {
+  position: relative;
+  width: 78px;
+  padding-top: 24px;
+  color: var(--quiet);
+  font-size: 16px;
+  text-align: center;
+}
+.works li::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: 3px;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--edge);
+  border-radius: 3px;
+  background: var(--works);
+  transform: translateX(-50%) rotate(45deg);
+}
+.works li + li::after {
+  content: '';
+  position: absolute;
+  top: 10px;
+  right: 50%;
+  width: 100%;
+  height: 3px;
+  background: var(--line);
+}
+.works .done::before,
+.works .now::before {
+  border-color: var(--orange);
+  background: var(--orange);
+}
+.works .now {
+  color: var(--ink);
+  font-weight: 750;
+}
+.works .now::before {
+  animation: blink 1.2s steps(2, jump-none) infinite;
+}
+.works .done + li::after {
+  background: var(--orange);
+}
+.works time {
+  font-size: 22px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.bar {
+  border-bottom: 1px solid var(--line);
+}
+.bar nav {
+  display: flex;
+  align-self: end;
+  gap: 26px;
+}
+.bar nav a {
+  padding: 12px 0 7px;
+  border-bottom: 4px solid transparent;
+  color: var(--quiet);
+  font-weight: 650;
+  text-decoration: none;
+}
+.bar nav a:hover {
+  color: var(--ink);
+}
+.bar nav [aria-current] {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.source {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding-bottom: 14px;
+}
+.source p {
+  font-size: 16px;
+  line-height: 1.3;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.source small {
+  display: block;
+  color: var(--quiet);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  gap: 32px;
+  align-items: start;
+}
+.versions li + li {
+  border-top: 1px solid var(--line);
+}
+.versions button {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  justify-items: start;
+  width: 100%;
+  padding: 13px 12px 9px;
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: start;
+}
+.versions button:hover:not(:disabled),
+.versions [aria-pressed='true'] {
+  border-radius: 8px;
+  background: var(--ground);
+}
+.versions b {
+  grid-row: span 2;
+  font-size: 18px;
+  font-weight: 750;
+}
+.versions .message {
+  overflow-wrap: anywhere;
+}
+.versions [aria-pressed='true'] .message {
+  font-weight: 650;
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  color: var(--quiet);
+  font-size: 15px;
+  font-weight: 400;
+}
+.versions + .quiet-button {
+  margin-top: 12px;
+}
+.version {
+  display: grid;
+  gap: 14px;
+}
+.version > header > div {
+  flex: 1 1 300px;
+}
+.version h2 {
+  margin-bottom: 5px;
+  font-size: 22px;
+  overflow-wrap: anywhere;
+}
+
+/* The log */
+.log {
+  position: relative;
+  display: grid;
+  gap: 12px;
+}
+.cause {
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px 10px;
+  background: var(--red);
+  color: #fff;
+  text-align: start;
+}
+.cause:hover:not(:disabled) {
+  background: #a91017;
+}
+.cause code {
+  font-size: 15px;
+  font-weight: 600;
+}
+.cause span {
+  flex: none;
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.tools input[type='search'] {
+  flex: 1;
+}
+.tools label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.lines,
+.output {
+  position: relative;
+  height: min(560px, 70vh);
+  overflow: auto;
+  padding: 14px 0;
+  border-radius: 8px;
+  background: var(--ground);
+  font: 14px/1.6 var(--mono);
+  overscroll-behavior: contain;
+}
+.lines > .quiet {
+  padding-inline: 16px;
+}
+.output {
+  padding-inline: 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lines h3 {
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 4px 16px 4px 58px;
+  font: 600 14px/1.6 var(--mono);
+  overflow-wrap: anywhere;
+  text-wrap: wrap;
+}
+.lines h3 span {
+  flex: 1;
+}
+.lines h3 small {
+  flex: none;
+  color: var(--quiet);
+  font-size: 14px;
+  font-weight: 400;
+}
+.lines p[data-line] {
+  position: relative;
+  padding-left: 58px;
+  padding-right: 16px;
+  color: var(--quiet);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lines p[data-line]::before {
+  content: attr(data-line);
+  position: absolute;
+  left: 0;
+  width: 42px;
+  color: var(--edge);
+  text-align: right;
+  user-select: none;
+}
+.lines .bad h3,
+.lines p.bad {
+  color: var(--stop);
+}
+.lines p.bad {
+  background: var(--stop-bg);
+}
+.lines .raw p {
+  color: var(--ink);
+}
+.lines p.found {
+  background: var(--red);
+  color: #fff;
+}
+.lines p.found::before {
+  color: #fff;
+}
+.cursor {
+  display: block;
+  width: 9px;
+  height: 17px;
+  margin: 4px 0 0 58px;
+  background: var(--orange);
+  animation: blink 1.2s steps(2, jump-none) infinite;
+}
+.newest {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  translate: -50% 0;
+}
+
+/* Settings */
+.settings > section {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  gap: 16px 48px;
+  padding-block: 28px;
+}
+.settings > section + section {
+  border-top: 1px solid var(--line);
+}
+.settings > section:first-child {
+  padding-top: 4px;
+}
+.settings h2 {
+  margin-bottom: 6px;
+}
+.settings dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 28px;
+}
+.settings dt {
+  color: var(--quiet);
+}
+.settings dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 36px;
+}
+.settings dd > code + code,
+.settings dd > a {
+  margin: 0;
+}
+.names {
+  margin-bottom: 20px;
+}
+.names li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+}
+.names code {
+  flex: 1;
+}
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+dialog {
+  width: min(460px, calc(100vw - 32px));
+  padding: 28px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--ink);
+}
+dialog::backdrop {
+  background: #0009;
+}
+dialog form {
+  display: grid;
+  gap: 16px;
+}
+dialog h2 {
+  margin: 0;
+  font-size: 24px;
+  overflow-wrap: anywhere;
+}
+
+/* Add a project */
+.add {
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+  gap: 32px 72px;
+  align-items: start;
+  padding-top: 20px;
+}
+.add form,
+.add details[open] {
+  display: grid;
+  gap: 20px;
+}
+.add details label + label {
+  margin-top: 16px;
+}
+.add summary {
+  padding-block: 6px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.add aside {
+  display: grid;
+  gap: 12px;
+}
+.add aside .sign {
+  margin-bottom: 16px;
+}
+.add aside .sign h2 {
+  font-size: 34px;
+  overflow-wrap: anywhere;
+}
+.add aside .seen {
+  margin-top: 14px;
+}
+.add aside ul {
+  display: grid;
+  gap: 4px;
+  padding-left: 20px;
+}
+.add aside ul li {
+  list-style: disc;
+}
+
+/* The demo's own controls */
+.demo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 32px;
+  margin: 0 var(--side) 20px;
+  padding: 12px 14px 12px 20px;
+  border-radius: 12px;
+  background: var(--ground);
+}
+.demo p {
+  flex: 1 1 320px;
+  padding-top: 3px;
+  font-size: 16px;
+}
+.demo div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 860px) {
+  .projects li,
+  .columns,
+  .settings > section,
+  .add {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .works {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .works ol {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .works li {
+    flex: 1;
+  }
+  .works time {
+    align-self: start;
+  }
+  .source {
+    flex: 1 1 100%;
+    order: -1;
+    justify-content: space-between;
+    padding: 0;
+  }
+  .source p {
+    text-align: left;
+  }
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .settings dd {
+    margin-bottom: 12px;
+  }
+  .tools {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px 16px;
+  }
+  .tools input[type='search'] {
+    flex: 1 1 100%;
+  }
+  .cause {
+    flex-wrap: wrap;
+  }
+  .lines h3,
+  .lines p[data-line] {
+    padding-left: 46px;
+  }
+  .lines p[data-line]::before {
+    width: 34px;
+  }
+}

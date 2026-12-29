@@ -161,6 +161,9 @@ func (d *Deployer) rescue(ctx context.Context, p store.Project, v store.Version,
 		return // someone changed the live version while we were checking
 	}
 	d.say(ctx, v, "Stopped answering: "+problem.Error())
+	if first {
+		d.sayOutput(ctx, v)
+	}
 	isNew := time.Since(time.Unix(v.LiveAt, 0)) < d.NewFor
 	good, err := d.Store.LastGood(ctx, p.ID, v.Image)
 	if err == nil && (isNew || !first) {
