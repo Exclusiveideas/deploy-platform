@@ -8,3 +8,7 @@ linters:
         - (*os.File).Close
         - (*database/sql.Rows).Close
         - (*deploy-platform/internal/store.Store).Close
+        - (io/fs.File).Close
+        - (*os.Root).Close
+        - (*archive/zip.ReadCloser).Close
+        - (*net/http.Server).Close

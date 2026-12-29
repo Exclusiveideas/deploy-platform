@@ -15,11 +15,19 @@ import (
 	"deploy-platform/internal/store"
 )
 
+// Visitors looks after the addresses we give to visitors' apps.
+type Visitors interface {
+	Handles(domain string) bool               // is it in the part we give to visitors?
+	Ours(r *http.Request, domain string) bool // is there an app right now?
+	Serve(w http.ResponseWriter, r *http.Request, domain string)
+}
+
 type Router struct {
 	Store     *store.Store
 	Log       *slog.Logger
 	Domain    string       // our own dashboard's address
 	Dashboard http.Handler // answers for Domain
+	Visitors  Visitors     // answers for visitors' apps, or nil
 
 	// addresses maps each project's domain to its live app. A switch replaces
 	// the whole map at once, so every request sees either the old or the new one.
@@ -63,9 +71,9 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	// Caddy asks this before it gets a certificate, so nobody can make us
 	// request certificates for addresses that aren't ours.
 	if req.URL.Path == "/internal/is-ours" && domain != r.Domain {
-		if _, known := r.lookup(domain); !known {
+		if _, known := r.lookup(domain); !known && (r.Visitors == nil || !r.Visitors.Handles(domain)) {
 			asked := req.URL.Query().Get("domain")
-			if _, ours := r.lookup(asked); !ours && asked != r.Domain {
+			if _, ours := r.lookup(asked); !ours && asked != r.Domain && (r.Visitors == nil || !r.Visitors.Ours(req, asked)) {
 				http.Error(w, "no", http.StatusNotFound)
 			}
 			return
@@ -73,6 +81,10 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	}
 	if domain == r.Domain {
 		r.Dashboard.ServeHTTP(w, req)
+		return
+	}
+	if r.Visitors != nil && r.Visitors.Handles(domain) {
+		r.Visitors.Serve(w, req, domain)
 		return
 	}
 	address, known := r.lookup(domain)

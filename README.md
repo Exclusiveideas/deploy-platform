@@ -28,6 +28,27 @@ A project can be:
 
 Apps should listen on the port in the `PORT` setting.
 
+## Visitors can try it
+
+When I open it, anyone can upload a zip file or paste a GitHub link and get their own
+address for at least an hour. I don't trust any of these apps:
+
+1. **A check** looks for things like password fields, mining and leaked keys, and shows
+   the file and the reason. It can be fooled, so it isn't the protection.
+2. **A locked box** is. The app is built and run in a container with no network at all,
+   no rights, read-only files, and a limit on memory, processor and processes. It gets
+   requests through one socket, and can't call anyone.
+3. **Packages** come through a gate that only talks to npm. It looks each version up in
+   the [OSV](https://osv.dev) list of malicious packages first, and install scripts
+   never run.
+
+Four apps are awake at a time. An app nobody visits goes to sleep and wakes on the next
+visit. When all 20 places are taken, the oldest app that has had its hour makes room.
+One switch in the dashboard removes them all.
+
+A container shares the server's kernel, so a serious bug in Linux could still let
+someone out. Don't keep anything valuable on a server that takes uploads.
+
 ## Run it
 
 You need Go 1.27 or later, Node 22 or later, git, and Docker with its buildx plugin.
@@ -104,10 +125,23 @@ Without the password, visitors get a page that explains the platform, and a demo
 dashboard at `/demo`. The demo runs in their browser. It plays back logs from real
 builds of two sample projects, and never calls the server.
 
+### Let visitors upload apps
+
+Give their apps an address that isn't yours, so a bad upload can't get your own domain
+marked as dangerous. [nip.io](https://nip.io) gives you one for free: for a server at
+`203.0.113.7`, add this to `deploy/.env` and run `docker compose up -d --build`.
+
+```sh
+VISITORS_DOMAIN=203-0-113-7.nip.io
+```
+
+Uploads stay closed until you open them under Visitors in the dashboard. Check first
+that your hosting company allows it.
+
 ### Keep the password safe
 
 The platform can start any container, so whoever signs in to it controls the whole
-server. It is only for projects I trust.
+server. Projects added there run without the locked box, so I only add ones I trust.
 
 ## Where things are
 
@@ -115,6 +149,7 @@ server. It is only for projects I trust.
 | --- | --- |
 | `internal/deploy` | Takes a push from waiting to live, and back. **Start reading here** |
 | `internal/store` | Projects, versions and logs, in SQLite |
+| `internal/visitors` | Checks, builds, runs and removes visitors' apps |
 | `internal/docker` | Builds, starts and stops containers |
 | `internal/router` | The front door: sends each address to the right app |
 | `internal/api` | Sign-in, GitHub's messages and everything the dashboard uses |

@@ -16,6 +16,7 @@ import (
 
 	"deploy-platform/internal/deploy"
 	"deploy-platform/internal/store"
+	"deploy-platform/internal/visitors"
 )
 
 type Server struct {
@@ -30,7 +31,11 @@ type Server struct {
 	Secure        bool   // we're behind HTTPS
 	AnyRepo       bool   // for tests: allow repositories outside GitHub
 
+	// Visitors runs the apps that visitors upload. It's nil when that's not set up.
+	Visitors *visitors.Service
+
 	logins limiter
+	tries  limits
 }
 
 func (s *Server) Handler() http.Handler {
@@ -59,6 +64,9 @@ func (s *Server) Handler() http.Handler {
 	private("POST /api/projects/{name}/rollback", s.rollBack)
 	private("GET /api/projects/{name}/output", s.output)
 	private("GET /api/versions/{id}/logs", s.logs)
+	if s.Visitors != nil {
+		s.visitorRoutes(mux, private)
+	}
 	mux.Handle("/", s.Pages)
 	// Apps live next to us on subdomains, which browsers treat as the same site.
 	// This refuses changes sent by any page that isn't our own dashboard.
@@ -354,58 +362,67 @@ func (s *Server) output(w http.ResponseWriter, r *http.Request) error {
 	return err
 }
 
-// logs sends log lines as they are written, until the version is finished. The
-// browser reconnects by itself and tells us the last line it saw.
+// logs sends a version's log lines as they are written.
 func (s *Server) logs(w http.ResponseWriter, r *http.Request) error {
-	var id, after int64
+	var id int64
 	if _, err := fmt.Sscan(r.PathValue("id"), &id); err != nil {
 		return store.ErrNotFound
 	}
-	if last := r.Header.Get("Last-Event-ID"); last != "" {
-		_, _ = fmt.Sscan(last, &after)
-	}
 	if _, err := s.Store.Version(r.Context(), id); err != nil {
 		return err
+	}
+	stream(w, r, func(after int64) ([]store.LogLine, bool, error) {
+		// Look at the state first, so lines written before the end aren't missed.
+		v, err := s.Store.Version(r.Context(), id)
+		if err != nil {
+			return nil, false, err
+		}
+		lines, err := s.Store.Logs(r.Context(), id, after)
+		return lines, v.State != store.Waiting && v.State != store.Building && v.State != store.Starting, err
+	})
+	return nil
+}
+
+// stream sends new log lines until next says there won't be any more. The
+// browser reconnects by itself and tells us the last line it saw.
+func stream(w http.ResponseWriter, r *http.Request, next func(after int64) (lines []store.LogLine, finished bool, err error)) {
+	var after int64
+	if last := r.Header.Get("Last-Event-ID"); last != "" {
+		_, _ = fmt.Sscan(last, &after)
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	out := http.NewResponseController(w)
 	for {
-		// Look at the state first, so lines written before the end aren't missed.
-		v, err := s.Store.Version(r.Context(), id)
+		lines, finished, err := next(after)
 		if err != nil {
-			return nil //nolint:nilerr // the answer has started, so all we can do is stop
-		}
-		lines, err := s.Store.Logs(r.Context(), id, after)
-		if err != nil {
-			return nil //nolint:nilerr // same
+			return // the answer has started, so all we can do is stop
 		}
 		_ = out.SetWriteDeadline(time.Now().Add(15 * time.Second))
 		for _, l := range lines {
 			text, err := json.Marshal(l.Text)
 			if err != nil {
-				return nil //nolint:nilerr // same
+				return
 			}
 			if _, err := fmt.Fprintf(w, "id: %d\ndata: %s\n\n", l.ID, text); err != nil {
-				return nil //nolint:nilerr // they left
+				return // they left
 			}
 			after = l.ID
 		}
-		finished := v.State != store.Waiting && v.State != store.Building && v.State != store.Starting
 		if finished && len(lines) == 0 {
 			_, _ = fmt.Fprint(w, "event: end\ndata: {}\n\n")
 			_ = out.Flush()
-			return nil
+			return
 		}
 		if _, err := fmt.Fprint(w, ": still here\n\n"); err != nil {
-			return nil //nolint:nilerr // same
+			return
 		}
 		if err := out.Flush(); err != nil {
-			return nil //nolint:nilerr // same
+			return
 		}
 		select {
 		case <-r.Context().Done():
-			return nil
+			return
 		case <-time.After(400 * time.Millisecond):
 		}
 	}

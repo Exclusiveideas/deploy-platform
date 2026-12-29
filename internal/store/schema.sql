@@ -36,3 +36,40 @@ create table if not exists log_lines (
   text       text not null
 );
 create index if not exists log_lines_version on log_lines (version_id, id);
+
+-- Apps that visitors uploaded. We don't trust any of them.
+create table if not exists visitor_apps (
+  id         text primary key,            -- random, and the first part of its address
+  visitor    text not null,               -- a random number in their cookie
+  origin     text not null,               -- a scrambled IP address, to limit one place's uploads
+  name       text not null,
+  kind       text not null default '',    -- "server" runs in a box, "site" is only files
+  state      text not null check (state in
+    ('queued', 'building', 'starting', 'live', 'asleep', 'refused', 'failed', 'expired', 'removed')),
+  reason     text not null default '',
+  findings   text not null default '[]',  -- what the risk check found, as JSON
+  created_at integer not null default (unixepoch()),
+  live_at    integer not null default 0
+);
+create index if not exists visitor_apps_state on visitor_apps (state);
+
+create table if not exists visitor_log (
+  id     integer primary key,
+  app_id text not null references visitor_apps (id) on delete cascade,
+  text   text not null
+);
+create index if not exists visitor_log_app on visitor_log (app_id, id);
+
+create table if not exists reports (
+  app_id     text not null references visitor_apps (id) on delete cascade,
+  origin     text not null,
+  reason     text not null,
+  note       text not null,
+  created_at integer not null default (unixepoch()),
+  primary key (app_id, origin)            -- one per person
+);
+
+create table if not exists switches (
+  name text primary key,
+  is_on integer not null
+);

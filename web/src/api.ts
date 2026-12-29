@@ -45,7 +45,7 @@ export const server: Api = {
   async call<T>(path: string, method = 'GET', body?: unknown) {
     let res: Response
     try {
-      res = await fetch('/api' + path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
+      res = await fetch('/api' + path, { method, body: body === undefined || body instanceof FormData ? body : JSON.stringify(body) })
     } catch {
       throw new Error('I can’t reach the server. Check your connection.')
     }
@@ -54,25 +54,27 @@ export const server: Api = {
     if (!res.ok) throw new Error(isJSON ? (await res.json()).error : 'The server isn’t answering. Try again.')
     return (isJSON ? await res.json() : await res.text()) as T
   },
-  logs(version, onLines) {
-    const source = new EventSource(`/api/versions/${version}/logs`)
-    // Lines arrive in bursts. Pass them on once per frame, so long logs stay fast.
-    let waiting: string[] = []
-    let frame = 0
-    source.onmessage = (e) => {
-      waiting.push(JSON.parse(e.data) as string)
-      frame ||= requestAnimationFrame(() => {
-        onLines(waiting)
-        waiting = []
-        frame = 0
-      })
-    }
-    source.addEventListener('end', () => source.close())
-    return () => {
-      source.close()
-      cancelAnimationFrame(frame)
-    }
-  },
+  logs: (version, onLines) => stream(`/api/versions/${version}/logs`, onLines),
+}
+
+export function stream(url: string, onLines: (lines: string[]) => void) {
+  const source = new EventSource(url)
+  // Lines arrive in bursts. Pass them on once per frame, so long logs stay fast.
+  let waiting: string[] = []
+  let frame = 0
+  source.onmessage = (e) => {
+    waiting.push(JSON.parse(e.data) as string)
+    frame ||= requestAnimationFrame(() => {
+      onLines(waiting)
+      waiting = []
+      frame = 0
+    })
+  }
+  source.addEventListener('end', () => source.close())
+  return () => {
+    source.close()
+    cancelAnimationFrame(frame)
+  }
 }
 
 export const ApiContext = createContext<Api>(server)
@@ -115,3 +117,22 @@ export function plain(reason: string) {
   if (reason.startsWith('the build stopped')) return 'The build stopped with an error.'
   return reason && reason[0]!.toUpperCase() + reason.slice(1).replace(/([^.])$/, '$1.')
 }
+
+// An app that a visitor uploaded.
+export type Upload = {
+  id: string
+  name: string
+  kind: 'site' | 'server' | ''
+  state: 'queued' | 'building' | 'starting' | 'live' | 'asleep' | 'refused' | 'failed' | 'expired' | 'removed'
+  reason: string
+  findings: { file: string; line: number; title: string; why: string }[]
+  createdAt: number
+  liveAt: number
+  url: string
+  ahead: number
+  sureTo: number
+  endsAt: number
+  reports: number
+}
+
+export const clock = (seconds: number) => new Date(seconds * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
