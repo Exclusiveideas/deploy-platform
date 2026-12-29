@@ -184,12 +184,17 @@ const hello = `require('http').createServer((q, r) => { if (q.url == '/die') { c
 
 func (p *platform) push(r repo, commit, message, signWith string) (int, string) {
 	p.t.Helper()
-	body, _ := json.Marshal(map[string]any{"ref": "refs/heads/main", "after": commit,
-		"repository": map[string]string{"html_url": "file://" + r.dir}, "head_commit": map[string]string{"message": message}})
+	return p.hook("push", map[string]any{"ref": "refs/heads/main", "after": commit,
+		"repository": map[string]string{"html_url": "file://" + r.dir}, "head_commit": map[string]string{"message": message}}, signWith)
+}
+
+func (p *platform) hook(event string, message map[string]any, signWith string) (int, string) {
+	p.t.Helper()
+	body, _ := json.Marshal(message)
 	m := hmac.New(sha256.New, []byte(signWith))
 	m.Write(body)
 	req, _ := http.NewRequest("POST", p.url+"/hooks/github", bytes.NewReader(body))
-	req.Header.Set("X-GitHub-Event", "push")
+	req.Header.Set("X-GitHub-Event", event)
 	req.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(m.Sum(nil)))
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {

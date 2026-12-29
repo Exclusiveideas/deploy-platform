@@ -125,7 +125,21 @@ In the GitHub repository, open Settings, Webhooks, Add webhook:
 | Payload URL | `https://deploy.example.com/hooks/github` |
 | Content type | `application/json` |
 | Secret | `WEBHOOK_SECRET` from `deploy/.env` |
-| Events | Just the push event |
+| Events | Let me select individual events: Pushes and Pull requests |
+
+### See a pull request before it goes live
+
+A pull request into the project's branch gets its own address, such as
+`hello-pr-12.apps.example.com`. Each push updates it, and it goes away when the pull
+request is merged or closed. The three newest previews on the server stay online.
+
+- Only people who can write to the repository get previews. Pull requests from forks and
+  bots don't, because that code would run on the server before anyone has read it.
+- A preview never gets the project's real settings. Give previews their own under
+  Settings, such as a test database.
+
+To show the link on the pull request itself, put a `GITHUB_TOKEN` in `deploy/.env` that can
+also write commit statuses on that repository.
 
 ### What other people see
 

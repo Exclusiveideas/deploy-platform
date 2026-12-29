@@ -67,7 +67,7 @@ export function Front({ open }: { open: boolean }) {
           <Route title="A visit" stops={visit} />
         </div>
         <p className="made">
-          It’s written in Go, with SQLite to remember every version and Docker to build and run them. The dashboard is TypeScript and React. The tests build real projects, and keep visiting an
+          It’s written in Go, with SQLite to remember every version and Docker to build and run them. The dashboard is TypeScript and React. Each pull request gets its own address before it goes live. The tests build real projects, and keep visiting an
           app while it’s replaced. <a href={code}>All of it is on GitHub</a>.
         </p>
       </section>

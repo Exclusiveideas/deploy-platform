@@ -126,7 +126,7 @@ function Logo() {
 
 function Dashboard({ path, signOut }: { path: string; signOut: () => void }) {
   const { demo, call } = useApi()
-  const [, name, tab = 'versions', version] = path.match(/^\/projects\/([\w-]+)(?:\/(versions|output|settings)(?:\/(\d+))?)?\/?$/) ?? []
+  const [, name, tab = 'versions', version] = path.match(/^\/projects\/([\w-]+)(?:\/(versions|output|previews|settings)(?:\/(\d+))?)?\/?$/) ?? []
   return (
     <>
       <header className="top">

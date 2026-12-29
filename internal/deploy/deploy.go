@@ -27,6 +27,9 @@ type Deployer struct {
 	Changed func(context.Context) error
 	// GitHubToken lets us read private repositories. It can be empty.
 	GitHubToken string
+	// GitHubAPI is where we tell GitHub about previews.
+	GitHubAPI string
+	Secure    bool // our addresses start with https
 
 	BuildTime  time.Duration // how long a build may take
 	StartTime  time.Duration // how long an app may take to start answering
@@ -56,17 +59,24 @@ func (d *Deployer) Push(ctx context.Context, p store.Project, commit, message st
 	if err := d.Store.SkipOlder(ctx, p.ID, v.Number); err != nil {
 		return v, err
 	}
+	d.Wake()
+	return v, nil
+}
+
+// Wake makes Run look for work now.
+func (d *Deployer) Wake() {
+	d.init()
 	select {
 	case d.wake <- struct{}{}:
 	default: // already awake
 	}
-	return v, nil
 }
 
 // Run builds waiting versions one at a time until ctx is cancelled.
 func (d *Deployer) Run(ctx context.Context) {
 	d.init()
 	for ctx.Err() == nil {
+		d.tidyPreviews(ctx)
 		v, err := d.Store.NextWaiting(ctx)
 		if err != nil {
 			if !errors.Is(err, store.ErrNotFound) && ctx.Err() == nil {
@@ -105,6 +115,7 @@ func (d *Deployer) deploy(ctx context.Context, v store.Version) {
 	if err := d.Store.Save(ctx, v); err != nil {
 		d.Log.Error("save version", "error", err)
 	}
+	d.tellGitHub(ctx, v)
 }
 
 func (d *Deployer) buildAndSwitch(ctx context.Context, v *store.Version) error {
@@ -116,12 +127,17 @@ func (d *Deployer) buildAndSwitch(ctx context.Context, v *store.Version) error {
 	if err := d.Store.Save(ctx, *v); err != nil {
 		return err
 	}
+	d.tellGitHub(ctx, *v)
 	if v.Image == "" { // it has one if a restart cut us short after the build
 		if err := d.build(ctx, p, v); err != nil {
 			return err
 		}
 	}
-	return d.switchTo(ctx, p, v, store.Old, "")
+	if err := d.switchTo(ctx, p, v, store.Old, ""); err != nil {
+		return err
+	}
+	d.tellGitHub(ctx, *v)
+	return nil
 }
 
 func (d *Deployer) build(ctx context.Context, p store.Project, v *store.Version) error {
@@ -206,6 +222,9 @@ func (d *Deployer) git(ctx context.Context, dir string, args ...string) (string,
 func (d *Deployer) switchTo(ctx context.Context, p store.Project, v *store.Version, oldState, oldReason string) error {
 	d.goingLive.Lock()
 	defer d.goingLive.Unlock()
+	if _, err := d.Store.ProjectByID(ctx, p.ID); err != nil {
+		return err // it was deleted while we waited
+	}
 
 	v.State, v.Container = store.Starting, fmt.Sprintf("deploy-%s-%d", p.Name, v.Number)
 	if err := d.Store.Save(ctx, *v); err != nil {
@@ -216,7 +235,11 @@ func (d *Deployer) switchTo(ctx context.Context, p store.Project, v *store.Versi
 		return err
 	}
 	d.say(ctx, *v, "Starting the new version")
-	address, err := d.Docker.Start(ctx, docker.App{Name: v.Container, Image: v.Image, Port: p.Port, Env: p.Env})
+	memory := "512m"
+	if p.Pull > 0 {
+		memory = "256m"
+	}
+	address, err := d.Docker.Start(ctx, docker.App{Name: v.Container, Image: v.Image, Port: p.Port, Env: p.Env, Memory: memory})
 	if err != nil {
 		return err
 	}
@@ -302,13 +325,16 @@ func (d *Deployer) removeOldImages(ctx context.Context, p store.Project) {
 		d.Log.Error("look for old images", "error", err)
 		return
 	}
-	kept := map[string]bool{}
+	most, kept := keepImages, map[string]bool{}
+	if p.Pull > 0 {
+		most = 1
+	}
 	for _, v := range list {
 		busy := v.State == store.Live || v.State == store.Starting || v.State == store.Building
 		if v.Image == "" || kept[v.Image] {
 			continue
 		}
-		if busy || (v.State == store.Old && len(kept) < keepImages) {
+		if busy || (v.State == store.Old && len(kept) < most) {
 			kept[v.Image] = true
 		}
 	}

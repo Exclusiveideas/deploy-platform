@@ -45,6 +45,12 @@ type Project struct {
 	HealthPath string            `json:"healthPath"`
 	Env        map[string]string `json:"-"` // may hold passwords, so it never leaves the server
 	Live       int64             `json:"live"`
+
+	// These are only set for a preview, which is a project made from a pull request.
+	Parent int64  `json:"-"`
+	Pull   int64  `json:"pull,omitempty"` // the pull request's number
+	Title  string `json:"title,omitempty"`
+	Open   bool   `json:"-"`
 }
 
 type Version struct {
@@ -85,12 +91,14 @@ func Open(path string) (*Store, error) {
 
 func (s *Store) Close() error { return s.db.Close() }
 
-const projectColumns = `id, name, repo, branch, domain, port, health_path, env, coalesce(live, 0)`
+const projectColumns = `id, name, repo, branch, domain, port, health_path, env, coalesce(live, 0),
+	coalesce(parent_id, 0), coalesce(number, 0), coalesce(title, ''), coalesce(is_open, 0)
+	from projects left join previews on project_id = id`
 
 func scanProject(row interface{ Scan(...any) error }) (Project, error) {
 	var p Project
 	var env string
-	err := row.Scan(&p.ID, &p.Name, &p.Repo, &p.Branch, &p.Domain, &p.Port, &p.HealthPath, &env, &p.Live)
+	err := row.Scan(&p.ID, &p.Name, &p.Repo, &p.Branch, &p.Domain, &p.Port, &p.HealthPath, &env, &p.Live, &p.Parent, &p.Pull, &p.Title, &p.Open)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, ErrNotFound
 	}
@@ -125,15 +133,20 @@ func (s *Store) SetEnv(ctx context.Context, id int64, env map[string]string) err
 }
 
 func (s *Store) Project(ctx context.Context, name string) (Project, error) {
-	return scanProject(s.db.QueryRowContext(ctx, `select `+projectColumns+` from projects where name = ?`, name))
+	return scanProject(s.db.QueryRowContext(ctx, `select `+projectColumns+` where name = ?`, name))
 }
 
 func (s *Store) ProjectByID(ctx context.Context, id int64) (Project, error) {
-	return scanProject(s.db.QueryRowContext(ctx, `select `+projectColumns+` from projects where id = ?`, id))
+	return scanProject(s.db.QueryRowContext(ctx, `select `+projectColumns+` where id = ?`, id))
 }
 
+// Projects returns every project, including previews.
 func (s *Store) Projects(ctx context.Context) ([]Project, error) {
-	rows, err := s.db.QueryContext(ctx, `select `+projectColumns+` from projects order by name`)
+	return s.projects(ctx, `order by name`)
+}
+
+func (s *Store) projects(ctx context.Context, where string, args ...any) ([]Project, error) {
+	rows, err := s.db.QueryContext(ctx, `select `+projectColumns+` `+where, args...)
 	if err != nil {
 		return nil, err
 	}

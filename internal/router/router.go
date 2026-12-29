@@ -22,6 +22,11 @@ type Visitors interface {
 	Serve(w http.ResponseWriter, r *http.Request, domain string)
 }
 
+type app struct {
+	address string // empty when nothing is live yet
+	preview bool
+}
+
 type Router struct {
 	Store     *store.Store
 	Log       *slog.Logger
@@ -31,7 +36,7 @@ type Router struct {
 
 	// addresses maps each project's domain to its live app. A switch replaces
 	// the whole map at once, so every request sees either the old or the new one.
-	addresses atomic.Pointer[map[string]string]
+	addresses atomic.Pointer[map[string]app]
 }
 
 // Reload reads which version of each project is live.
@@ -40,9 +45,9 @@ func (r *Router) Reload(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	next := map[string]string{}
+	next := map[string]app{}
 	for _, p := range projects {
-		next[p.Domain] = "" // known, but with nothing live yet
+		next[p.Domain] = app{preview: p.Pull > 0}
 		if p.Live == 0 {
 			continue
 		}
@@ -50,17 +55,17 @@ func (r *Router) Reload(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		next[p.Domain] = v.Address
+		next[p.Domain] = app{v.Address, p.Pull > 0}
 	}
 	r.addresses.Store(&next)
 	return nil
 }
 
-func (r *Router) lookup(domain string) (address string, known bool) {
+func (r *Router) lookup(domain string) (found app, known bool) {
 	if m := r.addresses.Load(); m != nil {
-		address, known = (*m)[domain]
+		found, known = (*m)[domain]
 	}
-	return address, known
+	return found, known
 }
 
 func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
@@ -87,14 +92,17 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		r.Visitors.Serve(w, req, domain)
 		return
 	}
-	address, known := r.lookup(domain)
+	found, known := r.lookup(domain)
 	switch {
 	case !known:
 		page(w, http.StatusNotFound, "There is nothing at this address")
-	case address == "":
+	case found.address == "":
 		page(w, http.StatusServiceUnavailable, "This site is being set up. Try again in a minute")
 	default:
-		r.proxy(address).ServeHTTP(w, req)
+		if found.preview {
+			w.Header().Set("X-Robots-Tag", "noindex") // search engines should only find the real site
+		}
+		r.proxy(found.address).ServeHTTP(w, req)
 	}
 }
 
