@@ -27,6 +27,8 @@ const (
 	perOrigin = 3              // apps from one internet connection, such as an office
 	keepFor   = time.Hour      // every app gets this long
 	longest   = 24 * time.Hour // and up to this long when nobody needs its place
+	maxVisits = 40             // requests one app may work on at the same time
+	maxSent   = 2 << 30        // bytes one app may send, so nobody uses it to share films
 	reportsUp = 3              // an app goes offline when this many people report it
 
 	openSwitch = "visitors" // off until I turn it on
@@ -54,8 +56,9 @@ type Service struct {
 	checking chan struct{} // one check at a time, because unpacking takes memory
 	once     sync.Once
 
-	mu   sync.Mutex
-	apps map[string]*app
+	mu       sync.Mutex
+	apps     map[string]*app
+	arriving map[string]int // uploads on their way, from each place
 }
 
 // app is what we remember about an app that's online.
@@ -68,13 +71,16 @@ type app struct {
 	waking sync.Mutex
 	// These belong to Service.mu.
 	awake    bool
-	busy     int // requests right now
+	busy     int // requests that need it to stay awake
+	visits   int // requests right now
 	lastUsed time.Time
+	sent     int64 // bytes it has sent to visitors
 }
 
 func (s *Service) init() {
 	s.once.Do(func() {
 		s.queue, s.checking, s.apps = make(chan struct{}, 1), make(chan struct{}, 1), map[string]*app{}
+		s.arriving = map[string]int{}
 	})
 }
 
@@ -113,12 +119,10 @@ func (s *Service) Upload(ctx context.Context, visitor, origin, name, link string
 	if err := s.allowed(ctx, a); err != nil {
 		return a, err
 	}
-	select {
-	case s.checking <- struct{}{}:
-		defer func() { <-s.checking }()
-	case <-ctx.Done():
-		return a, ctx.Err()
+	if !s.arrive(origin) {
+		return a, Refusal{"Many people are uploading right now. Try again in a minute"}
 	}
+	defer s.arrived(origin)
 	dir := s.Boxes.path(a.ID)
 	if err := os.MkdirAll(filepath.Join(dir, "source"), 0o755); err != nil {
 		return a, err
@@ -131,6 +135,13 @@ func (s *Service) Upload(ctx context.Context, visitor, origin, name, link string
 	}()
 	if err := receive(ctx, filepath.Join(dir, "upload.zip"), link, file); err != nil {
 		return a, asRefusal(err)
+	}
+	// Only now, so someone with a slow connection doesn't hold up the others.
+	select {
+	case s.checking <- struct{}{}:
+		defer func() { <-s.checking }()
+	case <-ctx.Done():
+		return a, ctx.Err()
 	}
 	source, err := os.OpenRoot(filepath.Join(dir, "source"))
 	if err != nil {
@@ -167,6 +178,30 @@ func (s *Service) Upload(ctx context.Context, visitor, origin, name, link string
 		s.nudge()
 	}
 	return s.Store.VisitorApp(ctx, a.ID)
+}
+
+// arrive allows a few uploads at a time, because they take disk, and two from
+// one place, so nobody can take every turn with a very slow upload.
+func (s *Service) arrive(origin string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	all := 0
+	for _, n := range s.arriving {
+		all += n
+	}
+	if all >= 10 || s.arriving[origin] >= 2 {
+		return false
+	}
+	s.arriving[origin]++
+	return true
+}
+
+func (s *Service) arrived(origin string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.arriving[origin]--; s.arriving[origin] == 0 {
+		delete(s.arriving, origin)
+	}
 }
 
 func (s *Service) allowed(ctx context.Context, a store.VisitorApp) error {

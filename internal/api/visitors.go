@@ -1,16 +1,11 @@
 package api
 
 import (
-	"crypto/hmac"
 	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"io"
-	"net"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -50,26 +45,6 @@ func visitor(r *http.Request) string {
 		return ""
 	}
 	return c.Value
-}
-
-// origin scrambles the visitor's IP address. We only need to know whether two
-// uploads come from the same place, not which place.
-func (s *Server) origin(r *http.Request) string {
-	ip, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		ip = r.RemoteAddr
-	}
-	// Only Caddy can reach us, and it puts the real address last.
-	if f := r.Header.Get("X-Forwarded-For"); f != "" {
-		ip = strings.TrimSpace(f[strings.LastIndex(f, ",")+1:])
-	}
-	// One home or office with IPv6 has billions of addresses that share a start.
-	if a := net.ParseIP(ip); a != nil && a.To4() == nil {
-		ip = a.Mask(net.CIDRMask(64, 128)).String()
-	}
-	m := hmac.New(sha256.New, []byte(s.WebhookSecret))
-	m.Write([]byte("visitor from " + ip))
-	return hex.EncodeToString(m.Sum(nil))[:24]
 }
 
 // shown is an app as its owner sees it.
@@ -146,7 +121,7 @@ func (s *Server) tryUpload(w http.ResponseWriter, r *http.Request) error {
 	}
 	// The fields arrive in the order the page sends them, with the file last, so
 	// we never keep a whole upload in memory.
-	var name, link string
+	var name, link, sample string
 	for {
 		part, err := form.NextPart()
 		if errors.Is(err, io.EOF) {
@@ -170,7 +145,20 @@ func (s *Server) tryUpload(w http.ResponseWriter, r *http.Request) error {
 			name = string(text)
 		case "link":
 			link = strings.TrimSpace(string(text))
+		case "sample":
+			sample = string(text)
 		}
+	}
+	if sample != "" {
+		title, file, err := visitors.Sample(sample)
+		var no visitors.Refusal
+		if errors.As(err, &no) {
+			return userError(no.Text)
+		}
+		if err != nil {
+			return err
+		}
+		return s.accept(w, r, me, from, title, "", file)
 	}
 	if link == "" {
 		return userError("Choose a zip file or paste a GitHub link")
@@ -341,21 +329,4 @@ func (s *Server) removeVisitor(w http.ResponseWriter, r *http.Request) error {
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
-}
-
-// limits counts what each place on the internet did in the last hour or so.
-type limits struct {
-	mu    sync.Mutex
-	start time.Time
-	used  map[string]int
-}
-
-func (l *limits) allow(what string, most int) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.used == nil || time.Since(l.start) > time.Hour {
-		l.start, l.used = time.Now(), map[string]int{}
-	}
-	l.used[what]++
-	return l.used[what] <= most
 }

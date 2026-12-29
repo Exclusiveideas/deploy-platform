@@ -62,7 +62,7 @@ export function Visitors({ signOut }: { signOut: () => void }) {
         )}
       </div>
       <Problem text={failed || problem} />
-      <p className="quiet">{data.open ? `Anyone can upload an app. ${now.length} of 20 places are taken.` : 'Nobody can upload anything right now.'}</p>
+      <p className="quiet">{data.open ? `Anyone can upload an app. ${now.length} of 20 places are taken.` : 'Nobody can upload anything right now. When you open it, the front page invites people to put an app online for an hour to a day. You can switch it off here at any time, and that removes every app.'}</p>
       <List apps={now} remove={(id) => act(`/visitors/${id}`, 'DELETE')} />
       {before.length > 0 && (
         <>

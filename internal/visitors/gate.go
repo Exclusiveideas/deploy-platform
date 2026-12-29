@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -27,6 +28,34 @@ type gate struct {
 }
 
 const maxDownload = 400 << 20
+
+// fewCalls accepts a limited number of calls at once. A build that makes more
+// only has to wait, and npm makes about fifteen.
+type fewCalls struct {
+	net.Listener
+	free chan struct{}
+}
+
+func (l fewCalls) Accept() (net.Conn, error) {
+	l.free <- struct{}{}
+	c, err := l.Listener.Accept()
+	if err != nil {
+		<-l.free
+		return nil, err
+	}
+	return &oneCall{Conn: c, free: l.free}, nil
+}
+
+type oneCall struct {
+	net.Conn
+	free chan struct{}
+	once sync.Once
+}
+
+func (c *oneCall) Close() error {
+	c.once.Do(func() { <-c.free })
+	return c.Conn.Close()
+}
 
 var (
 	aboutPackage = regexp.MustCompile(`^/(@[a-zA-Z0-9._~-]+(/|%2[fF]))?[a-zA-Z0-9._~-]+$`)

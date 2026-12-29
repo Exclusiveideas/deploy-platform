@@ -9,11 +9,12 @@ const code = 'https://github.com/Exclusiveideas/deploy-platform'
 
 // The page everyone else sees. The dashboard needs a password, so this shows
 // what the platform does.
-export function Front() {
+export function Front({ open }: { open: boolean }) {
   useTitle('My own small Vercel, by Muftau Jimoh')
   return (
     <main className="front">
-      <Hero />
+      <Hero open={open} />
+      {open && <Uploads />}
       <section className="band">
         <h2>What visitors notice when something goes wrong</h2>
         <table className="wrong">
@@ -81,6 +82,36 @@ export function Front() {
   )
 }
 
+function Uploads() {
+  return (
+    <section className="band concrete">
+      <div className="guest">
+        <div>
+          <h2>Put your own app on my server</h2>
+          <p>Upload one, or use a sample. You get a link that works for an hour to a day, and you don’t need an account.</p>
+          <Link className="button" to="/try">
+            Try it
+          </Link>
+        </div>
+        <dl>
+          {rules.map(([what, how]) => (
+            <div key={what}>
+              <dt>{what}</dt>
+              <dd>{how}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </section>
+  )
+}
+
+const rules = [
+  ['Every file is read first', 'If something looks risky, you see the file, the line and the reason.'],
+  ['It runs in a locked box', 'It can’t reach the internet, my other projects or the server’s files.'],
+  ['It can only use a small share', '256 MB of memory and half a processor core. My own projects go first.'],
+] as const
+
 const wrong = [
   ['The build fails', 'Nothing', 'Keeps the old version running, and shows the line that broke the build.', 'internal/deploy/deploy.go'],
   ['The new version never answers', 'Nothing', 'Waits up to a minute, then removes it. It was never open to visitors.', 'internal/deploy/deploy.go'],
@@ -126,7 +157,7 @@ const actions: [Action, string][] = [
   ['back', 'Go back'],
 ]
 
-function Hero() {
+function Hero({ open }: { open: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const traffic = useRef<Traffic>(null)
   const [view, setView] = useState<View>()
@@ -159,7 +190,14 @@ function Hero() {
     <section className="hero">
       <div className="words">
         <h1>Change the road without stopping the traffic</h1>
-        <p>This is my own small Vercel. I push code, and it builds the new version beside the one visitors are using. It checks that it answers, then moves everyone over.</p>
+        <div>
+          <p>This is my own small Vercel. I push code, and it builds the new version beside the one visitors are using. It checks that it answers, then moves everyone over.</p>
+          {open && (
+            <Link className="button" to="/try">
+              Put your own app online
+            </Link>
+          )}
+        </div>
       </div>
       <div className="scene">
         <canvas ref={canvas} aria-hidden="true" />

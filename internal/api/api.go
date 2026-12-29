@@ -34,11 +34,12 @@ type Server struct {
 	// Visitors runs the apps that visitors upload. It's nil when that's not set up.
 	Visitors *visitors.Service
 
-	logins limiter
-	tries  limits
+	logins limits // each minute
+	tries  limits // each hour
 }
 
 func (s *Server) Handler() http.Handler {
+	s.logins.every, s.tries.every = time.Minute, time.Hour
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /hooks/github", s.push)
 	mux.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})

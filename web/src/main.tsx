@@ -26,6 +26,7 @@ function App() {
   const { path, go } = useNav()
   const [who, setWho] = useState<Who>(() => (localStorage.getItem('owner') || path.startsWith('/projects/') || path === '/visitors' ? 'asking' : 'out'))
   const [demo, setDemo] = useState<Api>()
+  const [open, setOpen] = useState(false)
   const inDemo = path === '/demo' || path.startsWith('/demo/')
 
   useEffect(() => {
@@ -39,6 +40,13 @@ function App() {
       (e) => setWho(e instanceof SignedOut ? 'out' : 'in'),
     )
   }, [who])
+  useEffect(() => {
+    // Not every platform takes uploads, and mine can be switched off.
+    server.call<{ open: boolean }>('/try').then(
+      (t) => setOpen(t.open),
+      () => {},
+    )
+  }, [path])
   const signOut = () => {
     remember(false)
     setWho('out')
@@ -56,7 +64,7 @@ function App() {
   if (path === '/try' || reported)
     return (
       <>
-        <PublicTop who={who} />
+        <PublicTop who={who} open={open} />
         {reported ? <Report id={reported} /> : <Try />}
       </>
     )
@@ -74,21 +82,23 @@ function App() {
     )
   return (
     <>
-      <PublicTop who={who} />
-      <Front />
+      <PublicTop who={who} open={open} />
+      {path === '/' || path === '/about' ? <Front open={open} /> : <Lost />}
     </>
   )
 }
 
-function PublicTop({ who }: { who: Who }) {
-  const [open, setOpen] = useState(false)
-  useEffect(() => {
-    // Not every platform takes uploads, and mine can be switched off.
-    server.call<{ open: boolean }>('/try').then(
-      (t) => setOpen(t.open),
-      () => {},
-    )
-  }, [])
+function Lost() {
+  useTitle('Page not found')
+  return (
+    <main className="dashboard loading">
+      <h1>There’s no page here</h1>
+      <Link to="">Go to the front page</Link>
+    </main>
+  )
+}
+
+function PublicTop({ who, open }: { who: Who; open: boolean }) {
   return (
     <header className="top on-green">
       <Link className="name" to="">

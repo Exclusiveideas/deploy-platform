@@ -120,7 +120,7 @@ func (b Boxes) build(ctx context.Context, id, kind string, source func(io.Writer
 	if err != nil {
 		return err
 	}
-	lines := &lineWriter{say: say, left: 1500}
+	lines := &lineWriter{say: say, left: 500}
 	cmd.Stderr = lines
 	if err := cmd.Start(); err != nil {
 		return err
@@ -132,9 +132,10 @@ func (b Boxes) build(ctx context.Context, id, kind string, source func(io.Writer
 	// The build writes to the server's real disk, so stop one that fills it up.
 	var full atomic.Bool
 	go func() {
-		before := freeDisk(b.Dir)
+		space, names := freeDisk(b.Dir)
 		for ctx.Err() == nil {
-			if before-freeDisk(b.Dir) > maxBuildDisk {
+			nowSpace, nowNames := freeDisk(b.Dir)
+			if space-nowSpace > maxBuildDisk || names-nowNames > maxBuildFiles {
 				full.Store(true)
 				cancel()
 			}
@@ -150,7 +151,7 @@ func (b Boxes) build(ctx context.Context, id, kind string, source func(io.Writer
 	lines.flush()
 	switch {
 	case full.Load():
-		return problem("The build needed more than 1.5 GB of disk")
+		return problem("The build needed more than 1.5 GB of disk, or 200,000 files")
 	case lines.killed:
 		return problem("The build needed more than 1 GB of memory")
 	case err != nil && useErr == nil, errors.Is(useErr, errNotTar):
@@ -160,16 +161,30 @@ func (b Boxes) build(ctx context.Context, id, kind string, source func(io.Writer
 }
 
 const (
-	maxBuildDisk = 1500 << 20
-	keepFree     = 3 << 30 // new apps wait when the server has less disk than this
+	maxBuildDisk  = 1500 << 20
+	maxBuildFiles = 200_000
+	// New apps wait when the server has less room than this.
+	keepSpace = 3 << 30
+	keepNames = 300_000
 )
 
-func freeDisk(dir string) int64 {
+// freeDisk returns the free bytes, and how many more files the disk can hold.
+// Even empty files use that up.
+func freeDisk(dir string) (space, names int64) {
 	var s syscall.Statfs_t
 	if syscall.Statfs(dir, &s) != nil {
-		return 0
+		return 0, 0
 	}
-	return int64(s.Bavail) * int64(s.Bsize) //nolint:gosec,unconvert // the types differ between systems
+	names = int64(s.Ffree) //nolint:gosec // never that large
+	if s.Files == 0 {
+		names = 1 << 40 // some file systems have no such limit
+	}
+	return int64(s.Bavail) * int64(s.Bsize), names //nolint:gosec,unconvert // the types differ between systems
+}
+
+func hasRoom(dir string) bool {
+	space, names := freeDisk(dir)
+	return space > keepSpace && names > keepNames
 }
 
 // lineWriter passes on what a build prints, line by line, up to a limit.
@@ -184,7 +199,7 @@ func (l *lineWriter) Write(p []byte) (int, error) {
 	l.part = append(l.part, p...)
 	for {
 		at := bytes.IndexByte(l.part, '\n')
-		if at < 0 && len(l.part) < 2000 {
+		if at < 0 && len(l.part) < 500 {
 			return len(p), nil
 		}
 		if at < 0 {

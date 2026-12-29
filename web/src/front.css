@@ -32,6 +32,14 @@
   max-width: 34em;
   font-size: 19px;
 }
+.words .button {
+  margin: 14px 0 4px;
+  background: #fff;
+  color: #17201b;
+}
+.words .button:hover {
+  background: #dcebe4;
+}
 .scene {
   position: relative;
 }
@@ -212,6 +220,25 @@
 .try p {
   margin: 14px 0 24px;
 }
+.guest {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 32px 64px;
+}
+.guest p {
+  margin: 14px 0 24px;
+}
+.guest dl > div {
+  padding: 14px 0 12px;
+  border-top: 1px solid var(--line);
+}
+.guest dt {
+  font-size: 19px;
+  font-weight: 700;
+}
+.guest dd {
+  color: var(--quiet);
+}
 .picture img {
   display: block;
   width: 100%;
@@ -281,6 +308,7 @@
 
 @media (max-width: 860px) {
   .words,
+  .guest,
   .try,
   .controls {
     grid-template-columns: minmax(0, 1fr);
