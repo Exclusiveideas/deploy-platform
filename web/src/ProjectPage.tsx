@@ -1,122 +1,254 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ago, busy, call, label, type Project, type Version } from './api'
+import { useEffect, useRef, useState } from 'react'
+import { ago, plain, span, useApi, type Details, type Project, type Version } from './api'
+import { Log } from './Log'
+import { Link, useNav, useTitle } from './nav'
+import { inProgress, message, Problem, Road, SignText, Site, Status } from './parts'
+import { Settings } from './Settings'
 import { useLoad } from './useLoad'
 
-type Data = { project: Project; versions: Version[]; settings: string[] }
-type Props = { name: string; go: (to: string) => void; signOut: () => void }
+type Props = { name: string; tab: string; version?: number; signOut: () => void }
 
-export function ProjectPage({ name, go, signOut }: Props) {
-  const { data, problem, refresh } = useLoad(() => call<Data>(`/projects/${name}`), signOut)
-  const [picked, setPicked] = useState<number>()
+export function ProjectPage({ name, tab, version, signOut }: Props) {
+  const { call, base, demo } = useApi()
+  const { go } = useNav()
+  const { data, problem, refresh } = useLoad(() => call<Details>(`/projects/${name}`), signOut, (d) => (d && inProgress(d.versions) ? 1000 : 3000))
   const [doing, setDoing] = useState('')
   const [failed, setFailed] = useState('')
-  if (!data) return <p>{problem || 'Loading'}</p>
+  const working = data && inProgress(data.versions)
+  useTitle(working ? `Building ${name}` : name)
+  if (!data)
+    return (
+      <div className="loading">
+        <p>{problem === 'Not found' ? `There’s no project called ${name}.` : problem || 'Loading the project'}</p>
+        {problem && <Link to="">All projects</Link>}
+      </div>
+    )
   const { project, versions, settings } = data
   const live = versions.find((v) => v.id === project.live)
-  const shown = versions.find((v) => v.id === picked) ?? versions[0]
+  const here = `${base}/projects/${name}`
 
   const act = async (what: string, work: () => Promise<unknown>) => {
     setDoing(what)
     setFailed('')
     try {
       await work()
-      setPicked(undefined)
+      go(here)
       await refresh()
     } catch (e) {
       setFailed((e as Error).message)
     }
     setDoing('')
   }
-  const remove = () => {
-    if (prompt(`This takes ${project.domain} offline and deletes its history. Type ${name} to confirm.`) !== name) return
-    void act('delete', async () => {
-      await call(`/projects/${name}`, 'DELETE')
-      go('/')
-    })
-  }
 
   return (
     <>
-      <div className="title">
+      <div className={live ? 'sign big' : 'sign big off'}>
         <div>
           <h1>{name}</h1>
-          <p className="quiet">
-            <a href={`//${project.domain}${location.port && ':' + location.port}`} target="_blank" rel="noreferrer">
-              {project.domain}
-            </a>{' '}
-            from {project.repo.replace('https://github.com/', '')}, branch {project.branch}
-          </p>
+          <Site domain={project.domain} />
         </div>
-        <button disabled={!!doing} onClick={() => act('deploy', () => call(`/projects/${name}/deploy`, 'POST'))}>
-          Deploy the newest code
-        </button>
+        <SignText live={live} />
       </div>
-      {(failed || problem) && <p className="problem" role="alert">{failed || problem}</p>}
-      <p className="now">
-        {live ? (
-          <>
-            Visitors see <b>version {live.number}</b>: {live.message}
-          </>
-        ) : (
-          'Nothing is live yet.'
-        )}
-      </p>
-      <div className="columns">
-        <section aria-label="Versions">
-          <h2>Versions</h2>
-          <ol className="versions">
-            {versions.map((v) => (
-              <li key={v.id} className={v.id === shown?.id ? 'picked' : ''}>
-                <button className="row" aria-pressed={v.id === shown?.id} onClick={() => setPicked(v.id)}>
-                  <span>
-                    <b>{v.number}</b> {v.message || 'Getting the code'}
-                  </span>
-                  <span className="quiet">
-                    <b className={'state ' + v.state}>{label[v.state]}</b> {ago(v.createdAt)} {v.commit.slice(0, 7)}
-                  </span>
-                </button>
-                {v.canRollBack && (
-                  <button className="small" disabled={!!doing} onClick={() => act('back' + v.id, () => call(`/projects/${name}/rollback`, 'POST', { version: v.id }))}>
-                    {doing === 'back' + v.id ? 'Going back' : 'Go back to this'}
-                  </button>
-                )}
-              </li>
-            ))}
-          </ol>
-        </section>
-        {shown && <Log key={shown.id} version={shown} />}
+      {working && <Work version={working} live={live} />}
+      <Road versions={versions} picked={tab === 'versions' ? (version ?? versions[0]?.number) && shown(versions, version)?.id : undefined} pick={(v) => go(`${here}/versions/${v.number}`)} />
+      <div className="bar">
+        <nav aria-label="Project">
+          {[
+            ['Versions', ''],
+            ['App output', '/output'],
+            ['Settings', '/settings'],
+          ].map(([text, path]) => (
+            <Link key={text} to={`/projects/${name}${path}`} aria-current={path === (tab === 'versions' ? '' : '/' + tab) ? 'page' : undefined}>
+              {text}
+            </Link>
+          ))}
+        </nav>
+        <div className="source">
+          <Source project={project} demo={!!demo} />
+          <button className="work" disabled={!!doing} onClick={() => act('deploy', () => call(`/projects/${name}/deploy`, 'POST'))}>
+            Deploy the newest code
+          </button>
+        </div>
       </div>
-      <Settings name={name} names={settings} saved={refresh} />
-      <Output name={name} />
-      <button className="danger" disabled={!!doing} onClick={remove}>
-        Delete this project
-      </button>
+      <Problem text={failed || problem} />
+      {tab === 'versions' && (
+        <Versions
+          project={project}
+          versions={versions}
+          version={shown(versions, version)}
+          live={live}
+          doing={doing}
+          pick={(v) => go(`${here}/versions/${v.number}`)}
+          goBack={(v) => act('back' + v.id, () => call(`/projects/${name}/rollback`, 'POST', { version: v.id }))}
+        />
+      )}
+      {tab === 'output' && <Output name={name} live={live} />}
+      {tab === 'settings' && <Settings project={project} names={settings} saved={refresh} signOut={signOut} />}
     </>
   )
 }
 
-function Log({ version }: { version: Version }) {
-  const [lines, setLines] = useState<string[]>([])
-  const box = useRef<HTMLPreElement>(null)
+const shown = (versions: Version[], number?: number) => versions.find((v) => v.number === number) ?? versions[0]
+
+const github = (repo: string) => (repo.startsWith('https://github.com/') ? repo : undefined)
+
+function Source({ project, demo }: { project: Project; demo: boolean }) {
+  const text = project.repo.replace('https://github.com/', '')
+  return (
+    <p>
+      {demo || !github(project.repo) ? text : <a href={project.repo}>{text}</a>}
+      <small>Branch {project.branch}</small>
+    </p>
+  )
+}
+
+// Work follows a version from a push until it's live.
+function Work({ version: v, live }: { version: Version; live?: Version }) {
+  const [, tick] = useState(0)
   useEffect(() => {
-    setLines([])
-    const source = new EventSource(`/api/versions/${version.id}/logs`)
-    source.onmessage = (e) => setLines((l) => [...l, JSON.parse(e.data) as string])
-    source.addEventListener('end', () => source.close())
-    return () => source.close()
-  }, [version.id])
-  // Follow new lines, unless you scrolled up to read something.
+    const timer = setInterval(() => tick((n) => n + 1), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  const at = ['waiting', 'building', 'starting'].indexOf(v.state)
+  return (
+    <section className="works" aria-label="Work in progress">
+      <div>
+        <h2>
+          Version {v.number}: {message(v)}
+        </h2>
+        <p>{live ? `Visitors stay on version ${live.number} until this one answers.` : 'It goes live when it answers.'}</p>
+      </div>
+      <ol>
+        {['Wait', 'Build', 'Check', 'Open'].map((step, i) => (
+          <li key={step} className={i < at ? 'done' : i === at ? 'now' : ''} aria-current={i === at ? 'step' : undefined}>
+            {step}
+          </li>
+        ))}
+      </ol>
+      <time>{span(Date.now() / 1000 - v.createdAt)}</time>
+    </section>
+  )
+}
+
+type VersionsProps = {
+  project: Project
+  versions: Version[]
+  version?: Version
+  live?: Version
+  doing: string
+  pick: (v: Version) => void
+  goBack: (v: Version) => void
+}
+
+function Versions({ project, versions, version, live, doing, pick, goBack }: VersionsProps) {
+  const { demo } = useApi()
+  const [all, setAll] = useState(false)
+  const details = useRef<HTMLElement>(null)
+  const show = all ? versions : versions.slice(0, 8)
+  const choose = (v: Version) => {
+    pick(v)
+    // On a phone the log is under the list, so take people there.
+    if (matchMedia('(max-width: 860px)').matches) details.current?.scrollIntoView({ block: 'start' })
+  }
+  if (!version) return <p className="quiet">No versions yet.</p>
+  const commit = version.commit.slice(0, 7)
+  return (
+    <div className="columns">
+      <section aria-label="Versions">
+        <ol className="versions">
+          {show.map((v) => (
+            <li key={v.id}>
+              <button aria-pressed={v.id === version.id} onClick={() => choose(v)}>
+                <b>{v.number}</b>
+                <span className="message">{message(v)}</span>
+                <span className="meta">
+                  <Status state={v.state} /> {ago(v.createdAt)}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ol>
+        {versions.length > show.length && (
+          <button className="quiet-button" onClick={() => setAll(true)}>
+            Show {versions.length - show.length} older
+          </button>
+        )}
+      </section>
+      <section aria-label={`Version ${version.number}`} ref={details} className="version">
+        <header>
+          <div>
+            <h2>
+              Version {version.number}: {message(version)}
+            </h2>
+            <p className="meta">
+              <Status state={version.state} />
+              <span>{ago(version.createdAt)}</span>
+              {version.liveAt > 0 && <span>Live after {span(version.liveAt - version.createdAt)}</span>}
+              {commit && (demo || !github(project.repo) ? <code>{commit}</code> : <a href={`${project.repo}/commit/${version.commit}`}><code>{commit}</code></a>)}
+            </p>
+          </div>
+          {version.canRollBack && (
+            <button className={version.state === 'crashed' ? 'quiet-button' : ''} disabled={!!doing} onClick={() => goBack(version)}>
+              {doing === 'back' + version.id ? `Going back to ${version.number}` : `Go back to version ${version.number}`}
+            </button>
+          )}
+        </header>
+        <Outcome version={version} live={live} />
+        <Log key={version.id} version={version} />
+      </section>
+    </div>
+  )
+}
+
+// Outcome says what a bad version meant for visitors. The log below says why.
+function Outcome({ version: v, live }: { version: Version; live?: Version }) {
+  if (!v.reason) return null
+  if (v.state === 'skipped') return <p className="quiet">{plain(v.reason)}</p>
+  const effect = v.state === 'failed' ? 'Visitors never saw this version.' : live && live.id !== v.id ? `Visitors are on version ${live.number} now.` : ''
+  return (
+    <p>
+      {plain(v.reason)} {effect}
+    </p>
+  )
+}
+
+function Output({ name, live }: { name: string; live?: Version }) {
+  const { call } = useApi()
+  const [text, setText] = useState<string>()
+  const [problem, setProblem] = useState('')
+  const box = useRef<HTMLPreElement>(null)
+  const liveID = live?.id
+  useEffect(() => {
+    if (!liveID) return
+    const load = () =>
+      document.hidden ||
+      call<string>(`/projects/${name}/output`).then(
+        (t) => {
+          setText(t)
+          setProblem('')
+        },
+        (e: Error) => setProblem(e.message),
+      )
+    void load()
+    const timer = setInterval(load, 3000)
+    return () => clearInterval(timer)
+  }, [call, name, liveID])
   const follow = useRef(true)
   useEffect(() => {
     if (follow.current && box.current) box.current.scrollTop = box.current.scrollHeight
-  }, [lines])
+  }, [text])
+  if (!live) return <p className="quiet">Nothing is live yet, so there is nothing to print.</p>
   return (
-    <section aria-label="Log">
-      <h2>
-        Version {version.number} {busy(version) && <span className="quiet">in progress</span>}
-      </h2>
-      {version.reason && <p className={version.state === 'skipped' ? 'quiet' : 'problem'}>{version.reason}</p>}
+    <section className="version">
+      <header>
+        <div>
+          <h2>What version {live.number} is printing</h2>
+          <p className="meta">The last 200 lines, updated every few seconds</p>
+        </div>
+      </header>
+      <Problem text={problem} />
       <pre
+        className="output"
         ref={box}
         tabIndex={0}
         onScroll={(e) => {
@@ -124,67 +256,8 @@ function Log({ version }: { version: Version }) {
           follow.current = b.scrollHeight - b.scrollTop - b.clientHeight < 30
         }}
       >
-        {lines.join('\n') || 'Waiting for the first line'}
+        {text === undefined ? 'Reading the output' : text || 'It hasn’t printed anything yet.'}
       </pre>
     </section>
-  )
-}
-
-function Settings({ name, names, saved }: { name: string; names: string[]; saved: () => void }) {
-  const [key, setKey] = useState('')
-  const [value, setValue] = useState('')
-  const [note, setNote] = useState('')
-  const save = async (k: string, v: string) => {
-    try {
-      await call(`/projects/${name}/env`, 'PUT', { [k]: v })
-      setKey('')
-      setValue('')
-      setNote('Saved. It takes effect with the next version.')
-      saved()
-    } catch (e) {
-      setNote((e as Error).message)
-    }
-  }
-  return (
-    <details className="panel">
-      <summary>Settings and passwords ({names.length})</summary>
-      <p className="quiet">Your app reads these as environment variables. Values are never shown again.</p>
-      <ul className="names">
-        {names.map((n) => (
-          <li key={n}>
-            <code>{n}</code>
-            <button className="small" onClick={() => save(n, '')}>
-              Remove
-            </button>
-          </li>
-        ))}
-      </ul>
-      <form
-        className="pair"
-        onSubmit={(e: FormEvent) => {
-          e.preventDefault()
-          if (value) void save(key, value)
-        }}
-      >
-        <input required aria-label="Setting name" placeholder="API_KEY" value={key} onChange={(e) => setKey(e.target.value)} />
-        <input required aria-label="Value" type="password" autoComplete="off" placeholder="Value" value={value} onChange={(e) => setValue(e.target.value)} />
-        <button>Save</button>
-      </form>
-      {note && <p role="status">{note}</p>}
-    </details>
-  )
-}
-
-function Output({ name }: { name: string }) {
-  const [text, setText] = useState('')
-  const load = () => call<string>(`/projects/${name}/output`).then((t) => setText(t || 'It hasn’t printed anything.'), (e: Error) => setText(e.message))
-  return (
-    <details className="panel" onToggle={(e) => e.currentTarget.open && void load()}>
-      <summary>What the live app is printing</summary>
-      <pre tabIndex={0}>{text}</pre>
-      <button className="small" onClick={load}>
-        Refresh
-      </button>
-    </details>
   )
 }

@@ -220,11 +220,7 @@ func (d *Deployer) switchTo(ctx context.Context, p store.Project, v *store.Versi
 		return err
 	}
 	if err := d.waitUntilHealthy(ctx, p, *v); err != nil {
-		if out, outErr := d.Docker.Output(ctx, v.Container, 30); outErr == nil {
-			for line := range strings.Lines(out) {
-				d.say(ctx, *v, "app: "+strings.TrimRight(line, "\n"))
-			}
-		}
+		d.sayOutput(ctx, *v)
 		return err
 	}
 	before, err := d.Store.GoLive(ctx, *v, oldState, oldReason)
@@ -330,6 +326,18 @@ func (d *Deployer) cleanUp(ctx context.Context, v store.Version) {
 	}
 	if err := d.Store.Forget(ctx, v.ID, false); err != nil {
 		d.Log.Error("forget container", "error", err)
+	}
+}
+
+// sayOutput copies the last things an app printed to its log. We do this before
+// its container goes away, because that's usually where the reason is.
+func (d *Deployer) sayOutput(ctx context.Context, v store.Version) {
+	out, err := d.Docker.Output(ctx, v.Container, 30)
+	if err != nil {
+		return
+	}
+	for line := range strings.Lines(out) {
+		d.say(ctx, v, "app: "+strings.TrimRight(line, "\n"))
 	}
 }
 

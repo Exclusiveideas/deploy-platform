@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { SignedOut } from './api'
 
 // useLoad fetches something now and again every few seconds.
-export function useLoad<T>(load: () => Promise<T>, signOut: () => void, every = 2000) {
+export function useLoad<T>(load: () => Promise<T>, signOut: () => void, every: (data?: T) => number) {
   const [data, setData] = useState<T>()
   const [problem, setProblem] = useState('')
   const latest = useRef({ load, signOut })
@@ -16,10 +16,17 @@ export function useLoad<T>(load: () => Promise<T>, signOut: () => void, every = 
       else setProblem((e as Error).message)
     }
   }, [])
+  const wait = every(data)
+  useEffect(() => void refresh(), [refresh])
   useEffect(() => {
-    void refresh()
-    const timer = setInterval(() => document.hidden || void refresh(), every)
-    return () => clearInterval(timer)
-  }, [refresh, every])
+    const timer = setInterval(() => document.hidden || void refresh(), wait)
+    // Catch up straight away when you come back to the tab.
+    const seen = () => document.hidden || void refresh()
+    document.addEventListener('visibilitychange', seen)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', seen)
+    }
+  }, [refresh, wait])
   return { data, problem, refresh }
 }
