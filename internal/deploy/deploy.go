@@ -34,6 +34,9 @@ type Deployer struct {
 	CheckEvery time.Duration // how often we check that live apps still answer
 	NewFor     time.Duration // a crash this soon after going live is blamed on the new version
 
+	// Building is held during a build, so the server never does two at once.
+	Building sync.Mutex
+
 	// goingLive is held while a version goes live, so a rollback and a build
 	// that finish together take turns.
 	goingLive sync.Mutex
@@ -122,6 +125,8 @@ func (d *Deployer) buildAndSwitch(ctx context.Context, v *store.Version) error {
 }
 
 func (d *Deployer) build(ctx context.Context, p store.Project, v *store.Version) error {
+	d.Building.Lock()
+	defer d.Building.Unlock()
 	buildCtx, cancel := context.WithTimeout(ctx, d.BuildTime)
 	defer cancel()
 	dir, err := os.MkdirTemp("", "build")

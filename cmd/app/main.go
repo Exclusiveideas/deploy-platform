@@ -19,6 +19,7 @@ import (
 	"deploy-platform/internal/docker"
 	"deploy-platform/internal/router"
 	"deploy-platform/internal/store"
+	"deploy-platform/internal/visitors"
 	"deploy-platform/web"
 )
 
@@ -49,17 +50,35 @@ func run() error {
 	if err := dock.MakeBuilder(ctx, env("BUILD_MEMORY", "1g")); err != nil {
 		return err
 	}
-	domain := env("DOMAIN", "localhost")
+	domain, secure := env("DOMAIN", "localhost"), env("HTTPS", "no") == "yes"
 	door := &router.Router{Store: db, Log: log, Domain: domain}
 	deployer := &deploy.Deployer{
 		Store: db, Docker: dock, Log: log, Changed: door.Reload, GitHubToken: os.Getenv("GITHUB_TOKEN"),
 		BuildTime: 10 * time.Minute, StartTime: time.Minute, DrainTime: 10 * time.Second,
 		CheckEvery: 2 * time.Second, NewFor: 10 * time.Minute,
 	}
+	// Visitors can upload apps once there's an address to put them on.
+	var guests *visitors.Service
+	if apps := os.Getenv("VISITORS_DOMAIN"); apps != "" {
+		scheme := "http://"
+		if secure {
+			scheme = "https://"
+		}
+		guests = &visitors.Service{
+			Store: db, Log: log, Domain: apps, Home: scheme + domain, Secure: secure, Building: &deployer.Building,
+			Boxes: visitors.Boxes{Dir: env("VISITORS_DIR", "visitors"), Volume: os.Getenv("VISITORS_VOLUME")},
+			Npm:   "https://registry.npmjs.org", BadList: "https://api.osv.dev/v1/querybatch",
+			BuildTime: 3 * time.Minute, StartTime: 30 * time.Second, SleepAfter: 5 * time.Minute,
+		}
+		if err := guests.Recover(ctx); err != nil {
+			return err
+		}
+		door.Visitors = guests
+	}
 	door.Dashboard = (&api.Server{
 		Store: db, Deployer: deployer, Log: log, Pages: web.Handler(), Password: password, WebhookSecret: secret,
 		Domain: domain, AppsDomain: env("APPS_DOMAIN", "apps.localhost"),
-		Secure: env("HTTPS", "no") == "yes", AnyRepo: env("ANY_REPO", "no") == "yes",
+		Visitors: guests, Secure: secure, AnyRepo: env("ANY_REPO", "no") == "yes",
 	}).Handler()
 	if err := deployer.Recover(ctx); err != nil {
 		return err
@@ -73,6 +92,10 @@ func run() error {
 	var background sync.WaitGroup
 	background.Go(func() { deployer.Run(ctx) })
 	background.Go(func() { deployer.Watch(ctx) })
+	if guests != nil {
+		background.Go(func() { guests.Run(ctx) })
+		background.Go(func() { guests.Sweep(ctx) })
+	}
 
 	failed := make(chan error, 1)
 	go func() {

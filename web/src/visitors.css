@@ -1,0 +1,112 @@
+/* Uploading an app */
+.drop {
+  justify-items: center;
+  gap: 2px;
+  padding: 34px 16px 28px;
+  border: 2px dashed var(--edge);
+  border-radius: 12px;
+  background: var(--ground);
+  text-align: center;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.drop:hover,
+.drop.over {
+  border-color: var(--ink);
+}
+.drop:focus-within {
+  outline: 3px solid light-dark(#0b62d6, #8fc1ff);
+  outline-offset: 2px;
+}
+.drop small {
+  color: var(--quiet);
+  font-weight: 400;
+}
+.add aside h2:not(:first-child) {
+  margin-top: 16px;
+}
+.yours {
+  display: grid;
+  gap: 24px;
+  padding-top: 20px;
+}
+.yours h1 {
+  overflow-wrap: anywhere;
+}
+.yours .seen {
+  margin-top: 10px;
+}
+
+/* What the risk check found */
+.findings {
+  display: grid;
+}
+.findings li {
+  display: flex;
+  gap: 14px;
+  padding: 18px 0 14px;
+  border-top: 1px solid var(--line);
+}
+.findings .mark {
+  width: 24px;
+  height: 24px;
+}
+.findings p {
+  max-width: 38em;
+  margin-top: 6px;
+}
+
+.signin fieldset {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.signin fieldset label {
+  display: flex;
+  align-items: start;
+  gap: 10px;
+  font-weight: 400;
+}
+.signin input[type='radio'] {
+  flex: none;
+  width: 20px;
+  min-height: 20px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+/* My list of visitors' apps */
+.guests li {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 20px;
+  padding: 16px 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+.guests li > div {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.guests small {
+  color: var(--quiet);
+}
+.earlier {
+  margin-top: 40px;
+}
+@media (max-width: 600px) {
+  .guests li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .guests li > div {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
+.yours .lines {
+  height: auto;
+  max-height: 480px;
+}

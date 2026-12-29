@@ -18,9 +18,13 @@ services:
       PASSWORD: ${PASSWORD:?}
       WEBHOOK_SECRET: ${WEBHOOK_SECRET:?}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      VISITORS_DOMAIN: ${VISITORS_DOMAIN:-} # empty means visitors can't upload anything
+      VISITORS_DIR: /visitors
+      VISITORS_VOLUME: deploy-visitors
     volumes:
       - data:/data
       - buildx:/root/.docker/buildx
+      - visitors:/visitors # shared with visitors' apps, one folder each
       # This lets the platform start containers. It also means that whoever
       # controls the platform controls the server, so guard its password.
       - /var/run/docker.sock:/var/run/docker.sock
@@ -32,6 +36,8 @@ services:
 volumes:
   data:
   buildx:
+  visitors:
+    name: deploy-visitors
 networks:
   apps:
     name: apps

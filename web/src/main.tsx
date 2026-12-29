@@ -8,9 +8,13 @@ import { Link, NavProvider, useNav, useTitle } from './nav'
 import { Problem } from './parts'
 import { ProjectPage } from './ProjectPage'
 import { Projects } from './Projects'
+import { Report } from './Report'
+import { Try } from './Try'
+import { Visitors } from './Visitors'
 import './base.css'
 import './dashboard.css'
 import './front.css'
+import './visitors.css'
 
 // Only the server knows if you're signed in. This note in the browser saves
 // other visitors from waiting for that answer before they see the front page.
@@ -20,7 +24,7 @@ type Who = 'asking' | 'in' | 'out'
 
 function App() {
   const { path, go } = useNav()
-  const [who, setWho] = useState<Who>(() => (localStorage.getItem('owner') || path.startsWith('/projects/') ? 'asking' : 'out'))
+  const [who, setWho] = useState<Who>(() => (localStorage.getItem('owner') || path.startsWith('/projects/') || path === '/visitors' ? 'asking' : 'out'))
   const [demo, setDemo] = useState<Api>()
   const inDemo = path === '/demo' || path.startsWith('/demo/')
 
@@ -48,9 +52,17 @@ function App() {
       </ApiContext>
     )
   }
+  const reported = path.match(/^\/report\/(\w+)$/)?.[1]
+  if (path === '/try' || reported)
+    return (
+      <>
+        <PublicTop who={who} />
+        {reported ? <Report id={reported} /> : <Try />}
+      </>
+    )
   if (who === 'asking') return null
   if (who === 'in' && path !== '/about') return <Dashboard path={path} signOut={signOut} />
-  if (path === '/signin' || path.startsWith('/projects/'))
+  if (path === '/signin' || path.startsWith('/projects/') || path === '/visitors')
     return (
       <SignIn
         done={() => {
@@ -62,19 +74,34 @@ function App() {
     )
   return (
     <>
-      <header className="top on-green">
-        <Link className="name" to="">
-          <Logo />
-          Deploy
-        </Link>
-        <nav aria-label="Main">
-          <Link to="/demo">Demo</Link>
-          <a href="https://github.com/Exclusiveideas/deploy-platform">Code</a>
-          {who === 'in' ? <Link to="">Dashboard</Link> : <Link to="/signin">Sign in</Link>}
-        </nav>
-      </header>
+      <PublicTop who={who} />
       <Front />
     </>
+  )
+}
+
+function PublicTop({ who }: { who: Who }) {
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    // Not every platform takes uploads, and mine can be switched off.
+    server.call<{ open: boolean }>('/try').then(
+      (t) => setOpen(t.open),
+      () => {},
+    )
+  }, [])
+  return (
+    <header className="top on-green">
+      <Link className="name" to="">
+        <Logo />
+        Deploy
+      </Link>
+      <nav aria-label="Main">
+        {open && <Link to="/try">Upload an app</Link>}
+        <Link to="/demo">Demo</Link>
+        <a href="https://github.com/Exclusiveideas/deploy-platform">Code</a>
+        {who === 'in' ? <Link to="">Dashboard</Link> : <Link to="/signin">Sign in</Link>}
+      </nav>
+    </header>
   )
 }
 
@@ -105,6 +132,7 @@ function Dashboard({ path, signOut }: { path: string; signOut: () => void }) {
             <a href="/">Leave the demo</a>
           ) : (
             <>
+              <Link to="/visitors">Visitors</Link>
               <Link to="/about">About</Link>
               <button className="quiet-button" onClick={() => call('/logout', 'POST').then(signOut, signOut)}>
                 Sign out
@@ -115,7 +143,7 @@ function Dashboard({ path, signOut }: { path: string; signOut: () => void }) {
       </header>
       {demo && <DemoBar push={demo.push} />}
       <main className="dashboard">
-        {name ? <ProjectPage key={name} name={name} tab={tab} version={version ? Number(version) : undefined} signOut={signOut} /> : <Projects signOut={signOut} />}
+        {path === '/visitors' && !demo ? <Visitors signOut={signOut} /> : name ? <ProjectPage key={name} name={name} tab={tab} version={version ? Number(version) : undefined} signOut={signOut} /> : <Projects signOut={signOut} />}
       </main>
     </>
   )
