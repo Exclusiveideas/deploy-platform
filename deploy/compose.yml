@@ -25,6 +25,10 @@ services:
       # controls the platform controls the server, so guard its password.
       - /var/run/docker.sock:/var/run/docker.sock
     mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- --header \"Host: $$DOMAIN\" http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      retries: 12
 volumes:
   data:
   buildx:

@@ -26,7 +26,9 @@ Apps should listen on the port in the `PORT` setting.
 
 ## Run it
 
-You need Go 1.27 or later, Node 22 or later, git, and Docker.
+You need Go 1.27 or later, Node 22 or later, git, and Docker with its buildx plugin.
+Docker Desktop includes buildx. With Colima, apps may start but not answer, because
+it doesn't always pass their ports on to your Mac.
 
 ```sh
 make run
@@ -53,15 +55,11 @@ addresses at the server: one for the dashboard, such as `deploy.example.com`, an
 one for all projects, such as `*.apps.example.com`.
 
 ```sh
-cd deploy
-cat > .env <<END
-DOMAIN=deploy.example.com
-APPS_DOMAIN=apps.example.com
-PASSWORD=$(openssl rand -hex 16)
-WEBHOOK_SECRET=$(openssl rand -hex 32)
-END
-docker compose up -d --build
+./deploy/setup.sh deploy.example.com apps.example.com
 ```
+
+It makes the passwords, checks that a build can't use more than 1 GB of memory, and
+starts the platform.
 
 Then let Caddy pass visitors on:
 
@@ -78,6 +76,9 @@ Then let Caddy pass visitors on:
 
 3. Restart Caddy. It gets an HTTPS certificate for each project the first time
    someone visits it.
+
+To update, run `git pull` and `docker compose up -d --build` in `deploy`. Running apps
+stay up.
 
 For private repositories, also put `GITHUB_TOKEN` in `.env`. Use a fine-grained
 token that can only read the contents of those repositories.
