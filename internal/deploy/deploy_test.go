@@ -219,6 +219,9 @@ func (p *platform) add(name string, r repo, more map[string]any) {
 		for _, id := range strings.Fields(string(out)) {
 			_ = exec.Command("docker", "rm", "-f", id).Run()
 		}
+		for _, v := range volumes(p.t, name) {
+			_ = exec.Command("docker", "volume", "rm", "-f", v).Run()
+		}
 	})
 }
 

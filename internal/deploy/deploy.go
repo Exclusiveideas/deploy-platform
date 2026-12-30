@@ -239,7 +239,7 @@ func (d *Deployer) switchTo(ctx context.Context, p store.Project, v *store.Versi
 	if p.Pull > 0 {
 		memory = "256m"
 	}
-	address, err := d.Docker.Start(ctx, docker.App{Name: v.Container, Image: v.Image, Port: p.Port, Env: p.Env, Memory: memory})
+	address, err := d.Docker.Start(ctx, docker.App{Name: v.Container, Image: v.Image, Port: p.Port, Env: p.Env, Memory: memory, Storage: storage(p)})
 	if err != nil {
 		return err
 	}
@@ -271,6 +271,10 @@ func (d *Deployer) switchTo(ctx context.Context, p store.Project, v *store.Versi
 	}
 	return nil
 }
+
+// storage names the volume with a project's files. All versions share it, also
+// while the old one finishes. A preview is a project too, so it gets its own.
+func storage(p store.Project) string { return "deploy-" + p.Name + "-storage" }
 
 func (d *Deployer) waitUntilHealthy(ctx context.Context, p store.Project, v store.Version) error {
 	deadline := time.Now().Add(d.StartTime)

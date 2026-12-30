@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"deploy-platform/internal/docker"
 )
 
 // A static site is served by Caddy. Unknown paths get index.html, so apps that
@@ -50,9 +52,11 @@ func writeRecipe(dir string) (string, error) {
 		if exists(dir, "package-lock.json") {
 			install = "npm ci"
 		}
+		// A new volume copies the owner of this folder, so the app may write in it.
+		folder := "RUN mkdir -p " + docker.StoragePath + " && chown node " + docker.StoragePath + "\n"
 		base := "FROM node:22-alpine%s\nWORKDIR /app\nCOPY package*.json ./\nRUN " + install + "\nCOPY . .\nRUN npm run build --if-present\n"
 		if pkg.Scripts["start"] != "" {
-			return "Found a Node.js app", write(dir, "Dockerfile", fmt.Sprintf(base, "")+"ENV NODE_ENV=production\nUSER node\nCMD [\"npm\", \"start\"]\n")
+			return "Found a Node.js app", write(dir, "Dockerfile", fmt.Sprintf(base, "")+folder+"ENV NODE_ENV=production\nUSER node\nCMD [\"npm\", \"start\"]\n")
 		}
 		if pkg.Scripts["build"] != "" {
 			return "Found a website that needs building", write(dir, "Dockerfile", fmt.Sprintf(base, " AS build")+

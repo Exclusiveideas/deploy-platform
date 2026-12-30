@@ -213,13 +213,12 @@ func (d *Deployer) Delete(ctx context.Context, p store.Project) error {
 	if err := d.Changed(ctx); err != nil {
 		return err
 	}
+	var problems []error
 	for _, v := range list {
-		if err := d.Docker.Remove(ctx, v.Container); err != nil {
-			return err
-		}
+		problems = append(problems, d.Docker.Remove(ctx, v.Container))
 		if v.Image != "" {
 			_ = d.Docker.RemoveImage(ctx, v.Image)
 		}
 	}
-	return nil
+	return errors.Join(append(problems, d.Docker.RemoveStorage(ctx, storage(p)))...)
 }
