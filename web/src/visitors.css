@@ -37,6 +37,63 @@
   margin-top: 10px;
 }
 
+label small {
+  font-weight: 400;
+}
+
+/* Every limit, with its reason */
+.limits {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 12px;
+  margin-top: 24px;
+  scroll-margin-top: 20px;
+}
+.limits > p {
+  max-width: 68ch;
+}
+.limits dl {
+  margin-top: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.limits dl > div {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 4fr) minmax(0, 7fr);
+  gap: 2px 32px;
+  padding: 14px 0 12px;
+  border-top: 1px solid var(--line);
+}
+.limits dt {
+  font-weight: 700;
+}
+.limits dd:last-child {
+  color: var(--quiet);
+}
+@media (max-width: 800px) {
+  .limits dl > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A short message at the bottom of the window */
+.toast {
+  position: fixed;
+  z-index: 2;
+  inset: auto 16px 24px;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+.toast p {
+  max-width: 460px;
+  padding: 14px 18px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--bg);
+  overflow-wrap: anywhere;
+  animation: arrive 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
 /* What the risk check found */
 .findings {
   display: grid;

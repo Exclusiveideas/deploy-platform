@@ -2,21 +2,24 @@ import { createContext, useContext, useEffect, useState, type ComponentProps } f
 import { useApi } from './api'
 
 // The pages have real addresses, so the back button and shared links work.
-const Nav = createContext({ path: '/', go: (_to: string) => {} })
+const Nav = createContext({ path: '/', clicks: 0, go: (_to: string) => {} })
 
 export function NavProvider({ children }: { children: React.ReactNode }) {
   const [path, setPath] = useState(location.pathname)
+  // A click on a link to the page you're already on changes nothing else.
+  const [clicks, setClicks] = useState(0)
   useEffect(() => {
     const back = () => setPath(location.pathname)
     addEventListener('popstate', back)
     return () => removeEventListener('popstate', back)
   }, [])
   const go = (to: string) => {
+    setClicks((n) => n + 1)
     if (to === location.pathname) return
     history.pushState(null, '', to)
     setPath(to)
   }
-  return <Nav value={{ path, go }}>{children}</Nav>
+  return <Nav value={{ path, clicks, go }}>{children}</Nav>
 }
 
 export const useNav = () => useContext(Nav)
