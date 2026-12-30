@@ -93,7 +93,12 @@ type App struct {
 	Port        int
 	Env         map[string]string
 	Memory      string // such as 512m
+	Storage     string // the volume that the app sees as StoragePath
 }
+
+// StoragePath is where an app can keep files. Everything else in its container
+// is gone when a new version takes over.
+const StoragePath = "/storage"
 
 // Start runs an app and returns the address where we can reach it.
 func (d Docker) Start(ctx context.Context, a App) (string, error) {
@@ -119,6 +124,8 @@ func (d Docker) Start(ctx context.Context, a App) (string, error) {
 	}
 	args := []string{"run", "-d", "--name", a.Name, "--label", Label + "=yes", "--env-file", f.Name(),
 		"-e", fmt.Sprint("PORT=", a.Port), "--init",
+		// Docker makes the volume the first time.
+		"--mount", "type=volume,src=" + a.Storage + ",dst=" + StoragePath, "-e", "STORAGE_DIR=" + StoragePath,
 		"--memory", a.Memory, "--memory-swap", a.Memory, "--cpus", "1", "--pids-limit", "256",
 		"--security-opt", "no-new-privileges", "--log-opt", "max-size=5m", "--log-opt", "max-file=2"}
 	if d.Network != "" {
@@ -171,6 +178,22 @@ func (d Docker) Remove(ctx context.Context, name string) error {
 		return nil
 	}
 	return err
+}
+
+// RemoveStorage deletes a volume and every file in it. A container that is just
+// stopping can hold on to it for a moment, so we try a few times.
+func (d Docker) RemoveStorage(ctx context.Context, name string) error {
+	for try := 1; ; try++ {
+		_, err := run(ctx, "volume", "rm", "-f", name)
+		if err == nil || try == 20 {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(time.Second):
+		}
+	}
 }
 
 func (d Docker) RemoveImage(ctx context.Context, image string) error {

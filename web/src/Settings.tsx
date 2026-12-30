@@ -27,6 +27,8 @@ export function Settings({ project, names, previewNames, saved }: Props) {
           <dd>{project.port}</dd>
           <dt>Page checked before going live</dt>
           <dd>{project.healthPath}</dd>
+          <dt>Folder that keeps its files</dt>
+          <dd>/storage</dd>
         </dl>
       </section>
       <Delete project={project} />
@@ -173,7 +175,7 @@ function Delete({ project }: { project: Project }) {
     <section>
       <div>
         <h2>Delete this project</h2>
-        <p className="quiet">Its address stops working, and its versions, logs and settings are gone for good. The code on GitHub stays.</p>
+        <p className="quiet">Its address stops working, and its stored files, versions, logs and settings are gone for good. The code on GitHub stays.</p>
       </div>
       <div>
         <button className="danger" onClick={() => dialog.current?.showModal()}>

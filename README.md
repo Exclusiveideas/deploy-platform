@@ -28,6 +28,20 @@ A project can be:
 
 Apps should listen on the port in the `PORT` setting.
 
+### Keep files
+
+Every version starts with a fresh disk, except for the folder `/storage`, which is also
+in the `STORAGE_DIR` setting. Files there survive new versions, going back and
+restarts, so it's a good place for a SQLite database. They're deleted with the project.
+
+- For a few seconds during a switch, the old and the new version both use the folder.
+  With SQLite, turn on WAL mode and set a busy timeout.
+- Going back to an older version doesn't bring back older files.
+- Each preview has its own folder. It starts empty and goes away with the preview.
+- If your own `Dockerfile` has a `USER`, let that user write there before you switch to
+  it: `RUN mkdir -p /storage && chown node /storage`.
+- There's no size limit and no backup yet.
+
 ## Visitors can try it
 
 When I open it, anyone can upload a zip file or paste a GitHub link and get their own

@@ -139,7 +139,7 @@ function AddProject({ appsDomain, cancel }: { appsDomain: string; cancel?: () =>
           <li>A website with a build script</li>
           <li>A folder with an index.html</li>
         </ul>
-        <p className="quiet">The app should listen on the port in its PORT setting.</p>
+        <p className="quiet">The app should listen on the port in its PORT setting. Files it saves in /storage are still there in the next version.</p>
       </aside>
     </div>
   )
